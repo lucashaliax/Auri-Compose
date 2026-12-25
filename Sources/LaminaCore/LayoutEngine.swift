@@ -299,6 +299,9 @@ public struct LayoutEngine: Sendable {
         func add(_ id: String, _ family: String, _ rects: [CGRect], _ score: CGFloat) {
             let worst = zip(rects, photos).map { $1.phrase == nil ? LayoutEngine.loss($0, $1.aspect) : 0 }.max() ?? 0
             guard only == nil || only == id, worst < 0.55, passes(rects, photos[...]) else { return }
+            // Texto em cima da dobra some no papel, e num quadro muito pequeno não se lê.
+            var score = score
+            for (r, p) in zip(rects, photos) where p.phrase != nil { if r.minX < W / 2 - 0.01, r.maxX > W / 2 + 0.01 { score -= 0.6 }; if min(r.width, r.height) < 0.3 { score -= 0.35 } }
             pool.append((PageLayout(id: id, rects: rects, loss: worst, score: score), family))
         }
         let one = asp.map { _ in CGFloat(1) }

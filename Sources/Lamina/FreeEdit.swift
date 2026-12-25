@@ -8,7 +8,8 @@ struct FreeEdit: View {
         GeometryReader { g in
             let W = e.spec.W, h = max(60, min(g.size.height - 56, (g.size.width - 80) / W)), w = h * W
             ZStack {
-                Mira.lcd.contentShape(Rectangle()).onTapGesture { withAnimation(Motion.dim) { e.selection = []; e.textSelection = nil } }
+                // Dois cliques fora da lâmina também concluem.
+                Mira.lcd.contentShape(Rectangle()).onTapGesture { if NSApp.currentEvent?.clickCount == 2 { e.enter(.montar); return }; withAnimation(Motion.dim) { e.selection = []; e.textSelection = nil } }
                 if let s = e.current {
                     ZStack(alignment: .topLeading) {
                         Paper(e: e, s: s, height: h).id(s.id).allowsHitTesting(false)
@@ -42,18 +43,18 @@ struct Handle: View {
             Rectangle().fill(.clear).contentShape(Rectangle())
             if on { Rectangle().strokeBorder(Mira.red, lineWidth: 1.5) }
             if on { ForEach(0..<8, id: \.self) { k in knob(k, r.size) } }
-        }.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+        }.frame(width: r.width, height: r.height)
+            .rightMenu {
+                isText ? [PopItem("Apagar texto", icon: "trash", key: "Del") { e.removeText(id) }]
+                    : [PopItem("Trazer para a frente", icon: "square.3.layers.3d.top.filled") { e.selection = [id]; e.arrange(front: true) }, PopItem("Enviar para trás", icon: "square.3.layers.3d.bottom.filled") { e.selection = [id]; e.arrange(front: false) }, PopItem("Tirar da lâmina", icon: "minus.circle", key: "Del", line: true) { e.remove([id]) }]
+            }
+            .offset(x: r.minX, y: r.minY)
             .onTapGesture { select(Mods.now.contains(.shift) || Mods.now.contains(.command)) }
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("root")).onChanged { d in
                 if from.isEmpty { if !on { select(false) }; from = rects() }
                 move(CGSize(width: d.translation.width / h, height: d.translation.height / h))
             }.onEnded { _ in finish() })
-            .contextMenu {
-                if isText { Button("Apagar texto") { e.removeText(id) } } else {
-                    Button("Trazer para a frente") { e.selection = [id]; e.arrange(front: true) }; Button("Enviar para trás") { e.selection = [id]; e.arrange(front: false) }
-                    Button("Tirar da lâmina") { e.remove([id]) }
-                }
-            }.accessibilityElement().accessibilityLabel(name)
+            .accessibilityElement().accessibilityLabel(name)
     }
 
     private func select(_ add: Bool) {
@@ -108,6 +109,17 @@ struct Handle: View {
                 resize(v, CGSize(width: d.translation.width / h, height: d.translation.height / h))
             }.onEnded { _ in finish() })
     }
+    /// Quadro novo ao puxar um lado ou um canto. `keep` mantém a proporção, em qualquer um deles; `center` cresce a partir do meio.
+    static func sized(_ o: CGRect, _ v: (CGFloat, CGFloat), _ dx: CGFloat, _ dy: CGFloat, keep: Bool, center: Bool) -> CGRect {
+        let both: CGFloat = center ? 2 : 1, small: CGFloat = 0.03
+        var w = max(small, o.width + v.0 * dx * both), t = max(small, o.height + v.1 * dy * both)
+        if keep {
+            let k = max(v.0 != 0 && v.1 != 0 ? max(w / o.width, t / o.height) : v.0 != 0 ? w / o.width : t / o.height, small / min(o.width, o.height))
+            w = o.width * k; t = o.height * k
+        }
+        // O lado oposto fica parado. Puxando uma aresta com a proporção travada, o outro sentido cresce por igual para os dois lados.
+        return CGRect(x: center || v.0 == 0 ? o.midX - w / 2 : v.0 < 0 ? o.maxX - w : o.minX, y: center || v.1 == 0 ? o.midY - t / 2 : v.1 < 0 ? o.maxY - t : o.minY, width: w, height: t)
+    }
     private func resize(_ v: (CGFloat, CGFloat), _ d: CGSize) {
         guard let o = from[id] else { return }
         let f = Mods.now, both: CGFloat = f.contains(.option) ? 2 : 1
@@ -115,11 +127,10 @@ struct Handle: View {
         let l = lines([id])
         if v.0 != 0, let s = snap([(v.0 < 0 ? o.minX : o.maxX) + dx], l.x), !f.contains(.command) { dx += s.0; gs.append(.init(vertical: true, at: s.1)) }
         if v.1 != 0, let s = snap([(v.1 < 0 ? o.minY : o.maxY) + dy], l.y), !f.contains(.command) { dy += s.0; gs.append(.init(vertical: false, at: s.1)) }
-        var w = max(0.03, o.width + v.0 * dx * both), t = max(0.03, o.height + v.1 * dy * both)
-        // Nos cantos, Shift mantém a proporção.
-        if f.contains(.shift), v.0 != 0, v.1 != 0 { let k = max(w / o.width, t / o.height); w = o.width * k; t = o.height * k; gs = [] }
-        var r = CGRect(x: o.minX, y: o.minY, width: w, height: t)
-        if both == 2 { r.origin = CGPoint(x: o.midX - w / 2, y: o.midY - t / 2) } else { if v.0 < 0 { r.origin.x = o.maxX - w }; if v.1 < 0 { r.origin.y = o.maxY - t } }
+        let keep = f.contains(.shift)
+        // Com a proporção travada, a linha-guia só vale no lado que está sendo puxado.
+        if keep, v.0 != 0, v.1 != 0 { gs = [] }
+        let r = Self.sized(o, v, dx, dy, keep: keep, center: both == 2)
         e.guides = gs; e.setRects([id: r], key: "medir")
     }
 }

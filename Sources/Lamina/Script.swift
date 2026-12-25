@@ -40,6 +40,7 @@ import LaminaCore
         if what.isEmpty { m.splash = false; await wait(0.2); m.splash = true; var f: [NSBitmapImageRep] = []; let t = Date(); while Date().timeIntervalSince(t) < 1.25 { if let i = image() { f.append(i) }; await wait(0.06) }; sheet(f, "00-abertura", CGRect(origin: .zero, size: win.contentView!.bounds.size)); check("a abertura some sozinha", !m.splash) }
         m.splash = false
         if what == "dados" { await data(base); return }
+        if what == "menus" { await menus(base); return }
         if what == "peso" { await weight(base); return }
         snap("01-inicio"); m.show(.novo); await wait(0.5); snap("02-novo"); m.hide(); await wait(0.3)
         for (k, t) in [PrefTab.geral, .interacao, .inspetor, .qualidade].enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("02-pref\(k)"); m.hide(); await wait(0.2) }
@@ -124,9 +125,9 @@ import LaminaCore
         let n = e.spreads.count; while e.canUndo { e.undo() }; check("desfazer até o começo", e.spreads.isEmpty); while e.canRedo { e.redo() }; check("refazer até o fim", e.spreads.count == n)
         // Nenhuma peça pode ter mudado de tamanho durante o roteiro inteiro.
         for d in [DialogKind.novo, .montagem, .exportar] { m.show(d); await wait(0.35); m.hide(); await wait(0.2) }
-        e.picked = Set(f.prefix(37)); await wait(0.1); e.say("Um aviso bem comprido para ver se o mostrador estica quando o texto não cabe direito nele, o que não pode acontecer."); await wait(0.3); snap("25-aviso"); e.picked = []; e.minStars = 3; await wait(0.2); e.minStars = 0; e.useFilter = .livres; await wait(0.2); e.useFilter = .todas
+        e.picked = Set(f.prefix(37)); await wait(0.1); e.say("Um aviso bem comprido para ver se o mostrador estica quando o texto não cabe direito nele, o que não pode acontecer."); await wait(0.3); snap("25-aviso"); e.picked = []; e.starFilter = [3, 4]; await wait(0.2); e.starFilter = []; e.useFilter = .livres; await wait(0.2); e.useFilter = .todas
         for (k, v) in Ruler.sizes.sorted(by: { $0.key < $1.key }) { check("tamanho fixo: \(k) \(v.sorted().joined(separator: " e "))", v.count == 1) }
-        let w = ["Montar", "Editar", "Ver"].compactMap { Ruler.sizes["aba " + $0]?.first }; check("Montar, Editar e Ver iguais", Set(w).count == 1 && w.count == 3)
+        let w = ["Montar", "Ver"].compactMap { Ruler.sizes["aba " + $0]?.first }; check("Montar e Ver iguais", Set(w).count == 1 && w.count == 2)
         e.saveNow(); let back = try! Project.load(u); check("salvou e reabriu igual", back.spreads == e.spreads); m.close(); await wait(0.6); snap("24-inicio-com-album")
         log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
     }
@@ -210,6 +211,76 @@ import LaminaCore
         m.show(.exportar); m.show(.preferencias(.qualidade)); m.hide(); check("Preferências volta para Exportar", m.dialog == .exportar); m.hide(); await wait(0.2)
         for (a, b) in [("a/b:c", "a-b-c"), ("..oculto", "oculto"), ("   ", "Projeto"), ("Ana & Léo 💍", "Ana & Léo 💍")] { check("nome \(a)", Files.safeName(a) == b) }; check("nome gigante", Files.safeName(String(repeating: "é", count: 900)).utf8.count <= 180)
         e.export(to: base, options: ExportOptions()) { _ in }; await wait(0.1); m.close(); check("não fecha no meio da exportação", m.editor != nil); e.cancel(); for _ in 0..<100 { await wait(0.05); if e.task == nil { break } }; check("cancelar não deixa pasta", !fm.fileExists(atPath: base.appendingPathComponent("P - impressão").path)); m.close(); check("depois fecha", m.editor == nil)
+        log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
+    }
+
+    /// Menus próprios e frases, com cliques que passam pela fila de eventos, como os do mouse.
+    static func menus(_ base: URL) async {
+        let m = AppModel.shared, u = base.appendingPathComponent("M.lamina"), pop = Pops.shared, H = { win.contentView!.bounds.height }
+        Delegate.window = win; win.makeKeyAndOrderFront(nil)
+        var p = Project(name: "Ana & Leo", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo); for i in p.photos.indices { p.photos[i].stars = i % 6; p.photos[i].label = [nil, "vermelho", "azul"][i % 3] }
+        func click(_ q: CGPoint, right: Bool = false) async {
+            for t in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: t, location: CGPoint(x: q.x, y: H() - q.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }; await wait(0.05) }
+            await wait(0.35)
+        }
+        func rowPoint(_ k: Int) -> CGPoint { CGPoint(x: pop.frame.midX, y: pop.frame.minY + Pops.pad + Pops.row * (CGFloat(k) + 0.5)) }
+        func inside() -> Bool { let b = win.contentView!.bounds; return pop.frame.width > 50 && b.insetBy(dx: 5, dy: 5).contains(pop.frame) }
+
+        // Janela de novo projeto: o menu abre por cima dela.
+        m.show(.novo); await wait(0.4); snap("40-novo"); m.hide(); await wait(0.3)
+        try! p.save(u); m.open(u); await wait(0.8); let e = m.editor!, f = e.filtered.map(\.id)
+        e.newSpread(at: 0, photos: [e.shots.first { $0.aspect < 1 }!.id]); e.newSpread(at: 1, photos: Array(f[4..<8])); e.newSpread(at: 2, photos: Array(f[10..<16])); await wait(0.5)
+
+        // Botão Ordem, clicado onde ele está de verdade.
+        let bar = CGPoint(x: Geo.shared.browser.minX, y: Geo.shared.browser.minY + 21)
+        var hit: CGPoint?; for x in stride(from: CGFloat(380), to: 640, by: 20) { await click(CGPoint(x: bar.x + x, y: bar.y)); if pop.pop?.owner == "Ordem" { hit = CGPoint(x: bar.x + x, y: bar.y); break }; pop.close(); e.useFilter = .todas; await wait(0.1) }
+        check("clicar em Ordem abre o menu", hit != nil && inside()); snap("41-ordem")
+        if let q = hit {
+            await click(rowPoint(1)); check("escolher muda e fecha", e.sort == .hora && pop.pop == nil)
+            await click(q); check("abre de novo", pop.pop != nil); await click(CGPoint(x: 500, y: 200)); check("clicar fora fecha", pop.pop == nil)
+            await click(q); await key(53); check("Esc fecha só o menu", pop.pop == nil && e.mode == .montar)
+            await click(q); await key(126); await key(36); check("setas e Return escolhem", e.sort == .nome && pop.pop == nil)
+        }
+        pop.filters(e, under: CGRect(x: 560, y: bar.y - 14, width: 126, height: 28)); await wait(0.4); check("menu de filtros cabe na janela", inside()); snap("42-filtros")
+        e.starFilter = [5]; e.labelFilter = ["azul"]; await wait(0.3); check("filtros combinam", !e.filtered.isEmpty && e.filtered.allSatisfy { $0.stars == 5 && $0.label == "azul" }); snap("43-filtros-ligados"); e.starFilter = []; e.labelFilter = []; pop.close(); await wait(0.2)
+
+        // Botão direito: na foto e no papel.
+        e.go(1); await wait(0.4); func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { let g = Geo.shared, r = Geo.CanvasMetrics(size: g.canvas.size, W: e.spec.W, scroll: e.scroll).rect(e.active); return CGPoint(x: g.canvas.minX + r.minX + x * r.height, y: g.canvas.minY + r.minY + y * r.height) }
+        func titles() -> [String] { if case .items(let l, _)? = pop.pop?.kind { l.map(\.title) } else { [] } }
+        let r0 = e.spreads[1].items[0].rect; await click(at(r0.midX, r0.midY), right: true); check("botão direito na foto", titles().first == "Enquadrar" && inside()); snap("44-direito-foto")
+        await click(at(0.01, 0.01), right: true); check("botão direito no papel troca de menu", titles().first == "Ver layouts"); let n = e.spreads.count; await click(rowPoint(1)); check("Duplicar pelo menu", e.spreads.count == n + 1 && pop.pop == nil); e.undo(); await wait(0.3)
+        await click(CGPoint(x: Geo.shared.browser.minX + 70, y: Geo.shared.browser.minY + 90), right: true); check("botão direito na galeria", titles().first == "Juntar à lâmina atual" && inside()); snap("45-direito-galeria"); pop.close(); await wait(0.2)
+        pop.menu([PopItem("Um") {}, PopItem("Dois") {}], at: CGPoint(x: win.contentView!.bounds.width - 3, y: H() - 3)); await wait(0.3); check("no canto da tela, o menu não sai da janela", inside()); pop.close()
+        pop.pick((0..<60).map { k in PopItem("Pasta \(k)", on: k == 50) {} }, under: CGRect(x: 300, y: 500, width: 126, height: 28), owner: "x"); await wait(0.4); check("lista comprida rola e cabe", inside()); snap("46-comprida"); pop.close(); await wait(0.2)
+        m.show(.montagem); await wait(2.5); pop.pick(Moment.allCases.map { PopItem($0.title, on: $0 == .ceremony) {} }, under: CGRect(x: 640, y: 380, width: 150, height: 28), owner: "m"); await wait(0.35); snap("47-sobre-janela"); m.hide(); await wait(0.3); check("fechar a janela fecha o menu", pop.pop == nil)
+
+        // Dois cliques na foto abrem a edição; voltar deixa tudo confirmado.
+        e.go(1); await wait(0.4); let it1 = e.spreads[1].items[1], q1 = at(it1.rect.midX, it1.rect.midY)
+        for (t, c) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)] { NSApp.postEvent(NSEvent.mouseEvent(with: t, location: CGPoint(x: q1.x, y: H() - q1.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: c, pressure: 1)!, atStart: false); await wait(0.03) }
+        await wait(0.5); check("dois cliques na foto abrem a edição com ela escolhida", e.mode == .editar && e.selection == [it1.id]); snap("52-edicao")
+        let o = it1.rect, a = o.width / o.height
+        for (n, v) in [("esquerda", (-1.0, 0.0)), ("direita", (1, 0)), ("cima", (0, -1)), ("baixo", (0, 1)), ("canto", (1, 1)), ("outro canto", (-1, -1))] as [(String, (CGFloat, CGFloat))] {
+            for c in [false, true] { for d in [CGFloat(0.12), -0.2, -9] { let r = Handle.sized(o, v, v.0 * d, v.1 * d, keep: true, center: c); if abs(r.width / r.height - a) > 1e-6 || r.width < 0.029 || r.height < 0.029 { check("Shift em \(n)", false) } } }
+            let r = Handle.sized(o, v, v.0 * 0.12, v.1 * 0.12, keep: true, center: false); check("Shift em \(n) mantém a proporção e cresce", r.width > o.width && (v.0 >= 0 || abs(r.maxX - o.maxX) < 1e-9) && (v.0 <= 0 || abs(r.minX - o.minX) < 1e-9) && (v.1 >= 0 || abs(r.maxY - o.maxY) < 1e-9) && (v.1 <= 0 || abs(r.minY - o.minY) < 1e-9))
+        }
+        check("sem Shift, a aresta continua livre", Handle.sized(o, (1, 0), 0.1, 0, keep: false, center: false).height == o.height)
+        let r2 = Handle.sized(o, (1, 0), 0.05, 0, keep: true, center: false); e.setRects([it1.id: r2], key: "medir"); e.endGesture(); await key(36); await wait(0.3); check("Return volta e a mudança fica", e.mode == .montar && e.spreads[1].items[1].rect == r2); snap("53-confirmado")
+        e.undo(); await wait(0.2); check("um desfazer volta o quadro", e.spreads[1].items[1].rect == o)
+        // Frases: um clique e já está na lâmina.
+        e.tab = .frases; e.go(0); await wait(0.4); let fr = Geo.shared.browser; await click(CGPoint(x: fr.minX + 421 + 14 + 60, y: fr.minY + 43 + 14 + 24 + 50)); await wait(0.3)
+        func isPhrase(_ i: Item) -> Bool { e.photoMap[i.photoID]?.phrase != nil }
+        var s = e.spreads[0]; check("clicar no modelo põe a frase na lâmina, ao lado da foto", s.items.count == 2 && s.items.filter(isPhrase).count == 1 && e.selectedItem.map(isPhrase) == true && e.phraseID != nil); snap("48-frase-1")
+        if let i = s.items.first(where: isPhrase) { check("a frase fica numa página só", i.rect.maxX <= e.spec.W / 2 + 0.01 || i.rect.minX >= e.spec.W / 2 - 0.01) }
+        await click(CGPoint(x: fr.minX + 150, y: fr.minY + 43 + 14 + 28 + 13 + 30)); check("clicar no campo começa a digitar", win.firstResponder is NSText)
+        let was = e.spreads[0].items.map(\.rect); await click(at(0.01, 0.01)); await key(125); check("clicar fora termina, e a seta troca o layout", !(win.firstResponder is NSText) && e.spreads[0].items.map(\.rect) != was); e.undo(); await wait(0.2)
+        e.undo(); await wait(0.3); check("um desfazer tira a frase", e.spreads[0].items.count == 1 && e.phrases.isEmpty); e.redo(); await wait(0.2)
+        for (k, x) in [(1, Phrase.Model.citacao), (2, .votos)] { e.go(k); await wait(0.3); let c = e.spreads[k].items.count; e.placePhrase(x); await wait(0.6); s = e.spreads[k]; let i = s.items.first(where: isPhrase)!; check("com \(c) fotos, a frase ganha um lugar legível (\(Int(i.rect.width * 100)) x \(Int(i.rect.height * 100)))", s.items.count == c + 1 && min(i.rect.width, i.rect.height) >= 0.3 && (i.rect.maxX <= e.spec.W / 2 + 0.01 || i.rect.minX >= e.spec.W / 2 - 0.01)); snap("49-frase-\(c + 1)") }
+        let k0 = e.spreads.count; e.placePhrase(.abertura, .start); await wait(0.6); check("abertura vai para o começo", e.spreads.count == k0 + 1 && e.active == 0 && isPhrase(e.spreads[0].items[0])); snap("50-abertura")
+        let id = e.phraseID!; e.updatePhrase(id) { $0.text = "Ana & Leonardo" }; check("escrever muda na lâmina", e.photoMap[e.spreads[0].items[0].photoID]?.phrase?.text == "Ana & Leonardo")
+        e.remove([e.spreads[0].items[0].id]); check("tirar da lâmina guarda a frase", e.phrases.contains { $0.id == id } && e.useCount[id] == nil); e.go(1); e.placePhrase(id); check("colocar de volta", e.useCount[id] == 1)
+        e.go(e.spreads.count); e.placePhrase(.monograma); await wait(0.3); check("na área vazia, cria uma lâmina", e.spreads.last?.items.count == 1 && isPhrase(e.spreads.last!.items[0]))
+        e.enter(.editar); await wait(0.3); let z = e.current!.items.count; e.placePhrase(.frase); check("na edição livre também", e.current?.items.count == z + 1); e.enter(.montar)
+        for th in [Theme.grafite, .claro] { ThemeStore.shared.theme = th; e.tab = .fotos; pop.filters(e, under: CGRect(x: 560, y: bar.y - 14, width: 126, height: 28)); await wait(0.5); snap("51-\(th.rawValue)") }; pop.close(); ThemeStore.shared.theme = .preto
         log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
     }
 

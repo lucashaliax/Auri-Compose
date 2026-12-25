@@ -43,9 +43,11 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     // Navegador de fotos
     var useFilter = UseFilter.todas
     var sort = SortBy.nome
-    var minStars = 0
-    var labelFilter: String?
-    var folderFilter: String?
+    var starFilter: Set<Int> = []
+    /// Vazio dentro do conjunto quer dizer "sem etiqueta".
+    var labelFilter: Set<String> = []
+    var folderFilter: Set<String> = []
+    var filterCount: Int { starFilter.count + labelFilter.count + folderFilter.count }
     var thumb: CGFloat = 112
 
     @ObservationIgnored private var undoStack: [Snap] = []
@@ -211,9 +213,9 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     var filtered: [Photo] {
         var l = sorted
         switch useFilter { case .todas: break; case .livres: l = l.filter { useCount[$0.id] == nil }; case .usadas: l = l.filter { useCount[$0.id] != nil } }
-        if minStars > 0 { l = l.filter { $0.stars >= minStars } }
-        if let x = labelFilter { l = l.filter { $0.label == x } }
-        if let x = folderFilter { l = l.filter { $0.folder == x } }
+        if !starFilter.isEmpty { l = l.filter { starFilter.contains($0.stars) } }
+        if !labelFilter.isEmpty { l = l.filter { labelFilter.contains($0.label ?? "") } }
+        if !folderFilter.isEmpty { l = l.filter { folderFilter.contains($0.folder) } }
         return l
     }
     /// A ordem só é refeita quando as fotos ou o critério mudam.
@@ -534,6 +536,36 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     @discardableResult func addPhrase(_ m: Phrase.Model) -> UUID {
         var f = Phrase.make(m); if m == .abertura || m == .monograma { fill(&f, m) }
         let n = Photo(phrase: f); edit { $0.photos.append(n) }; phraseID = n.id; return n.id
+    }
+    enum PhrasePlace { case here, newSpread, start }
+    /// Clicar num modelo já coloca a frase na lâmina, no espaço de uma foto. Um só desfazer tira tudo.
+    func placePhrase(_ m: Phrase.Model, _ where_: PhrasePlace = .here) {
+        var f = Phrase.make(m); if m == .abertura || m == .monograma { fill(&f, m) }
+        put(Photo(phrase: f), new: true, where_)
+    }
+    /// Põe no álbum uma frase que já existe.
+    func placePhrase(_ id: UUID, _ where_: PhrasePlace = .here) { if let p = photoMap[id], p.phrase != nil { put(p, new: false, where_) } }
+    private func put(_ n: Photo, new: Bool, _ place: PhrasePlace) {
+        var place = place, at = min(active, project.spreads.count)
+        if place == .here, !project.spreads.indices.contains(at) { place = .newSpread }
+        else if place == .here, project.spreads[at].items.count >= LayoutEngine.maxPhotos { place = .newSpread; say("Esta lâmina está cheia. A frase foi para uma lâmina nova.") }
+        let it = Item(photoID: n.id), free = mode == .editar && place == .here
+        edit { p in
+            if new { p.photos.append(n) }
+            if place == .here {
+                if free { var x = it; x.rect = CGRect(x: p.spec.W / 4 - 0.25, y: 0.3, width: 0.5, height: 0.4); p.spreads[at].items.append(x); p.spreads[at].layoutID = nil }
+                else { p.spreads[at].items.insert(it, at: 0); self.relayout(&p, at) }
+            } else {
+                at = place == .start ? 0 : min(at + 1, p.spreads.count)
+                var s = Spread(); s.items = [it]; p.spreads.insert(s, at: at); self.relayout(&p, at)
+            }
+        }
+        picked = []; go(at); withAnimation(Motion.dim) { phraseID = n.id; textSelection = nil; selection = [it.id] }
+    }
+    /// Leva até a lâmina onde a frase está.
+    func showPhrase(_ id: UUID) {
+        guard let i = project.spreads.firstIndex(where: { $0.items.contains { $0.photoID == id } }), let k = project.spreads[i].items.first(where: { $0.photoID == id }) else { return }
+        if i != active { go(i) }; withAnimation(Motion.dim) { phraseID = id; textSelection = nil; selection = [k.id] }
     }
     /// Aproveita o nome do projeto e a data das fotos.
     private func fill(_ f: inout Phrase, _ m: Phrase.Model) {

@@ -157,6 +157,8 @@ public enum Exporter {
     public static func render(_ p: Project, _ index: Int, width: Int, height: Int, options o: ExportOptions) throws -> CGImage {
         guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: o.space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ExportError("Memória insuficiente para a lâmina \(index + 1).") }
         c.interpolationQuality = .high
+        // Só muda a cor que o perfil de saída não alcança; todas as outras ficam exatas.
+        c.setRenderingIntent(.relativeColorimetric)
         let s = p.spreads[index], u = CGFloat(height), ux = CGFloat(width) / p.spec.W
         let photos = Dictionary(p.photos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         c.setFillColor(color(s.backgroundHex ?? p.spec.backgroundHex)); c.fill(CGRect(x: 0, y: 0, width: width, height: height))

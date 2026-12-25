@@ -65,9 +65,9 @@ import LaminaCore
         default: break
         }
         if case .preferencias = d, dialog == .exportar { back = .exportar } else { back = nil }
-        withAnimation(Motion.open) { dialog = d }
+        Pops.shared.close(); withAnimation(Motion.open) { dialog = d }
     }
-    func hide() { let b = back; back = nil; withAnimation(Motion.close) { dialog = b } }
+    func hide() { Pops.shared.close(); let b = back; back = nil; withAnimation(Motion.close) { dialog = b } }
     /// O álbum que recebe os comandos do menu. Com uma janela aberta por cima, nenhum.
     var live: Editor? { dialog == nil && !splash ? editor : nil }
 }
@@ -93,6 +93,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
         if Files.test != nil { Task { @MainActor in await Script.run() } } else if Motion.slow > 1 { Task { @MainActor in await Script.slowly() } }
         #endif
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { Keys.handle(e) ? nil : e } } as Any)
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
+            MainActor.assumeIsolated { guard let w = e.window, w === Delegate.window, let h = w.contentView?.bounds.height else { return e }
+                // Clicar fora de um campo termina a digitação, e as setas voltam a valer para a lâmina.
+                if e.type == .leftMouseDown, w.firstResponder is NSText, let hit = w.contentView?.superview?.hitTest(e.locationInWindow), !(hit is NSText), !(hit is NSTextField) { w.makeFirstResponder(nil) }
+                return Pops.shared.click(e, at: CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)) ? nil : e }
+        } as Any)
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Pops.shared.close() } }
         // Se o sistema interromper um arrasto no meio, ele não fica preso na tela.
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { e in DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { if DragState.shared.on, NSEvent.pressedMouseButtons & 1 == 0 { DragState.shared.cancel() } } }; return e } as Any)
         let ws = NSWorkspace.shared.notificationCenter
@@ -117,6 +124,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let m = AppModel.shared
         // Seletor de pasta, paleta de cores e avisos recebem as próprias teclas.
         guard NSApp.modalWindow == nil, ev.window == nil || ev.window === Delegate.window else { return false }
+        if Pops.shared.pop != nil { return Pops.shared.key(ev) }
         if m.splash { m.splash = false; return !ev.modifierFlags.contains(.command) }
         if ev.keyCode == 53 {
             if DragState.shared.on { DragState.shared.cancel(); return true }
@@ -174,6 +182,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     private static var sum: CGFloat = 0, rolled = Date.distantPast
     static func wheel(_ ev: NSEvent) -> Bool {
         let m = AppModel.shared
+        // Rolar dentro do menu rola a lista dele; fora, fecha.
+        if Pops.shared.pop != nil, let v = ev.window?.contentView { if Pops.shared.frame.contains(CGPoint(x: ev.locationInWindow.x, y: v.bounds.height - ev.locationInWindow.y)) { return false }; Pops.shared.close() }
         guard m.dialog == nil, !m.splash, let e = m.editor, e.quickLook == nil, ev.window === Delegate.window, let v = ev.window?.contentView, ev.window?.isMainWindow == true || ev.window?.isKeyWindow == true else { return false }
         let p = CGPoint(x: ev.locationInWindow.x, y: v.bounds.height - ev.locationInWindow.y)
         let k: CGFloat = ev.hasPreciseScrollingDeltas ? 1 : 12
@@ -266,6 +276,7 @@ struct Root: View {
                     }
                 }.transition(.scale(scale: 0.96).combined(with: .opacity))
             }
+            PopLayer().zIndex(9)
             if m.splash { Splash { m.splash = false }.zIndex(10) }
             if dropOver { RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.red, lineWidth: 2).padding(6).allowsHitTesting(false).transition(.opacity) }
         }

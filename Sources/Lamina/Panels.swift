@@ -61,9 +61,9 @@ struct LayoutThumb: View {
                 // Passar o mouse já mostra o resultado na lâmina; sair volta ao que era.
                 if v { withAnimation(Motion.move) { e.preview = l } } else if e.preview?.id == l.id { withAnimation(Motion.move) { e.preview = nil } }
             }
-            .contextMenu {
-                Button(fav ? "Tirar dos favoritos" : "Favoritar") { shelf.toggleFav(key, l.rects) }
-                if l.isOwn { Button("Apagar este layout") { if let id = UUID(uuidString: String(l.id.dropFirst(8))) { shelf.removeOwn(id) } } } else { Button("Não mostrar mais") { shelf.toggleReject(key) } }
+            .rightMenu {
+                [PopItem(fav ? "Tirar dos favoritos" : "Favoritar", icon: fav ? "heart.slash" : "heart") { shelf.toggleFav(key, l.rects) },
+                 l.isOwn ? PopItem("Apagar este layout", icon: "trash", line: true) { if let id = UUID(uuidString: String(l.id.dropFirst(8))) { shelf.removeOwn(id) } } : PopItem("Não mostrar mais", icon: "eye.slash", line: true) { shelf.toggleReject(key) }]
             }.accessibilityLabel("Layout")
     }
 }
@@ -132,9 +132,8 @@ struct TimelineCell: View {
                 }
                 drag.moved(d.location, e)
             }.onEnded { _ in if drag.on { drag.drop(e) } })
-            .contextMenu {
-                if c.index > 0 { Button("Cortar antes desta foto") { e.cut(c.spread, before: c.index) } }
-                Button("Tirar da lâmina") { e.remove([c.id]) }
+            .rightMenu {
+                (c.index > 0 ? [PopItem("Cortar antes desta foto", icon: "scissors") { e.cut(c.spread, before: c.index) }] : []) + [PopItem("Tirar da lâmina", icon: "minus.circle") { e.remove([c.id]) }]
             }.accessibilityElement().accessibilityLabel(e.photoMap[c.photo]?.name ?? "Foto").accessibilityAddTraits(.isButton)
     }
 }
@@ -143,6 +142,7 @@ struct TimelineCell: View {
 
 struct Browser: View {
     @Bindable var e: Editor
+    @State private var pops = Pops.shared
     @State private var drag = DragState.shared
     var body: some View {
         VStack(spacing: 0) {
@@ -171,21 +171,20 @@ struct Browser: View {
         Text(e.picked.isEmpty ? "\(num(e.filtered.count))" : "\(num(e.picked.count))/\(num(e.filtered.count))").font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).minimumScaleFactor(0.7).frame(width: 74, alignment: .trailing).help(e.picked.isEmpty ? "Fotos" : "Fotos escolhidas")
         Slide(value: Binding(get: { Double(e.thumb) }, set: { e.thumb = CGFloat($0) }), range: 70...230, name: "Tamanho das miniaturas", reset: 112).frame(width: 72)
     }
-    /// Estrelas, pasta e etiqueta num botão só, que tem sempre o mesmo tamanho.
+    /// Estrelas, etiqueta e pasta num botão só, que tem sempre o mesmo tamanho.
     private var filters: some View {
-        let folders = Set(e.shots.map(\.folder)).sorted(), labels = Set(e.shots.compactMap(\.label)), on = [e.minStars > 0, e.folderFilter != nil, e.labelFilter != nil].filter { $0 }.count
-        func mark(_ s: String, _ v: Bool, _ f: @escaping () -> Void) -> some View { Button(action: f) { if v { Label(s, systemImage: "checkmark") } else { Text(s) } } }
-        return Menu {
-            Menu("Estrelas") { ForEach(0...5, id: \.self) { n in mark(n == 0 ? "Todas" : n == 5 ? "5 estrelas" : "\(n) ou mais", e.minStars == n) { e.minStars = n } } }
-            Menu("Etiqueta") { mark("Todas", e.labelFilter == nil) { e.labelFilter = nil }; ForEach(["vermelho", "amarelo", "verde", "azul", "roxo"].filter(labels.contains), id: \.self) { x in mark(x.capitalized, e.labelFilter == x) { e.labelFilter = x } } }
-            Menu("Pasta") { mark("Todas", e.folderFilter == nil) { e.folderFilter = nil }; ForEach(folders, id: \.self) { x in mark(x, e.folderFilter == x) { e.folderFilter = x } } }
-            Divider(); Button("Limpar filtros") { e.minStars = 0; e.labelFilter = nil; e.folderFilter = nil }.disabled(on == 0)
-        } label: {
-            HStack(spacing: 4) { Text(on == 0 ? "Filtros" : "Filtros: \(on)").font(.ui(12, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 0); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute) }.padding(.horizontal, 9).frame(width: 92, height: Size.control).contentShape(Rectangle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).frame(width: 92, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(on > 0 ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on > 0 ? Mira.t1 : Mira.line2).allowsHitTesting(false)).accessibilityLabel("Filtros")
+        let n = e.filterCount, open = pops.pop?.owner == "Filtros"
+        return PopButton(name: "Filtros") { Pops.shared.filters(e, under: $0) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11)); Text("Filtros").font(.ui(12, .medium)); Spacer(minLength: 0)
+                Text("\(min(n, 99))").font(.mono(10, .medium)).foregroundStyle(Mira.ink).padding(.horizontal, 5).frame(height: 15).background(RoundedRectangle(cornerRadius: 3).fill(Mira.t1)).opacity(n > 0 ? 1 : 0)
+                Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0))
+            }.foregroundStyle(Mira.t1).lineLimit(1).padding(.horizontal, 9).frame(width: 126, height: Size.control)
+                .background(RoundedRectangle(cornerRadius: 6).fill(open || n > 0 ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open || n > 0 ? Mira.t1 : Mira.line2))
+        }
     }
     @ViewBuilder private var phraseTools: some View {
-        Text("Clique num modelo para criar. Arraste a frase para a lâmina, como uma foto.").font(.ui(12)).foregroundStyle(Mira.mute).lineLimit(1)
+        Text("Clique num modelo: a frase entra na lâmina atual, no espaço de uma foto.").font(.ui(12)).foregroundStyle(Mira.mute).lineLimit(1)
         Spacer(minLength: 0)
     }
     @ViewBuilder private var photos: some View {
@@ -213,21 +212,24 @@ struct PhraseShelf: View {
             // O editor tem sempre o lugar dele, mesmo sem frase escolhida.
             ScrollView {
                 if let p = open, let f = p.phrase { PhraseEditor(e: e, id: p.id, f: f).padding(14) }
-                else { Text("Crie uma frase num dos modelos ao lado, ou clique numa das suas para editar.").font(.ui(12)).foregroundStyle(Mira.dim).multilineTextAlignment(.center).padding(.horizontal, 60).padding(.top, 60).frame(maxWidth: .infinity) }
+                else { Text("Clique num modelo ao lado. Ele entra na lâmina, e aqui você escreve a frase e troca o floreio.").font(.ui(12)).foregroundStyle(Mira.dim).multilineTextAlignment(.center).padding(.horizontal, 60).padding(.top, 60).frame(maxWidth: .infinity) }
             }.scrollIndicators(.never).frame(width: 420).background(Mira.rail); Rectangle().fill(Mira.line).frame(width: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel("Modelos")
+                    grid { ForEach(Phrase.Model.allCases, id: \.self) { m in
+                        Button { e.placePhrase(m) } label: { VStack(spacing: 6) { PhraseView(phrase: .make(m), pt: 0.33).frame(width: 132, height: 96).background(Color(hex: 0xFAF9F6)); Text(m.title).font(.ui(11)).foregroundStyle(Mira.mute) }.contentShape(Rectangle()) }.buttonStyle(.plain).help("Clique para colocar na lâmina \(min(e.active, e.spreads.count) + 1)").accessibilityLabel("Colocar na lâmina: \(m.title)")
+                            .rightMenu { [PopItem("Colocar nesta lâmina", icon: "plus.rectangle") { e.placePhrase(m) }, PopItem("Lâmina nova só com a frase", icon: "plus.rectangle.on.rectangle") { e.placePhrase(m, .newSpread) }, PopItem("Lâmina nova no começo do álbum", icon: "arrow.left.to.line") { e.placePhrase(m, .start) }] }
+                    } }
                     if !e.phrases.isEmpty {
-                        SectionLabel("Suas frases")
+                        SectionLabel("Suas frases").padding(.top, 6)
                         grid { ForEach(e.phrases) { p in PhraseCard(e: e, p: p) } }
                     }
-                    SectionLabel("Modelos").padding(.top, e.phrases.isEmpty ? 0 : 6)
-                    grid { ForEach(Phrase.Model.allCases, id: \.self) { m in
-                        Button { e.addPhrase(m) } label: { VStack(spacing: 6) { PhraseView(phrase: .make(m), pt: 0.33).frame(width: 132, height: 96).background(Color(hex: 0xFAF9F6)); Text(m.title).font(.ui(11)).foregroundStyle(Mira.mute) }.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Criar: \(m.title)")
-                    } }
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        // Clicar numa frase da lâmina abre ela aqui para editar.
+        .onChange(of: e.selection) { if let i = e.selectedItem, e.photoMap[i.photoID]?.phrase != nil { e.phraseID = i.photoID } }
     }
     private func grid<C: View>(@ViewBuilder _ c: () -> C) -> some View { LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 132), spacing: 14, alignment: .top)], alignment: .leading, spacing: 12, content: c) }
 }
@@ -239,17 +241,18 @@ struct PhraseCard: View {
         let used = e.useCount[p.id] ?? 0, on = e.phraseID == p.id
         VStack(spacing: 6) {
             PhraseView(phrase: p.phrase ?? Phrase(), pt: 0.33).frame(width: 132, height: 96).background(Color(hex: 0xFAF9F6)).overlay(Rectangle().strokeBorder(on ? Mira.t1 : .clear, lineWidth: 2).padding(-3))
-            Text(used == 0 ? "Fora do álbum" : used == 1 ? "No álbum" : "No álbum \(used)×").font(.ui(11)).foregroundStyle(used == 0 ? Mira.dim : Mira.t2)
+            Text(used == 0 ? "Clique para colocar" : used == 1 ? "No álbum" : "No álbum \(used)×").font(.ui(11)).foregroundStyle(used == 0 ? Mira.dim : Mira.t2)
         }.contentShape(Rectangle())
-            .onTapGesture { withAnimation(Motion.open) { e.phraseID = on ? nil : p.id } }
+            // Fora do álbum, entra na lâmina atual; no álbum, mostra onde está.
+            .onTapGesture { if used == 0 { e.placePhrase(p.id) } else { e.showPhrase(p.id) } }
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("root")).onChanged { d in
                 if !drag.on { drag.start(photos: [p.id], items: [], source: .browser) }; drag.moved(d.location, e)
             }.onEnded { _ in if drag.on { drag.drop(e) } })
-            .contextMenu {
-                Button("Juntar à lâmina atual") { e.add([p.id], to: e.active) }
-                Button("Nova lâmina com esta frase") { e.newSpread(at: min(e.active + 1, e.spreads.count), photos: [p.id]) }
-                Button("Duplicar") { e.duplicatePhrase(p.id) }
-                Divider(); Button("Apagar a frase") { if e.phraseID == p.id { e.phraseID = nil }; e.removePhotos([p.id]) }
+            .rightMenu {
+                [PopItem("Colocar nesta lâmina", icon: "plus.rectangle") { e.placePhrase(p.id) },
+                 PopItem("Lâmina nova só com a frase", icon: "plus.rectangle.on.rectangle") { e.placePhrase(p.id, .newSpread) },
+                 PopItem("Duplicar", icon: "plus.square.on.square") { e.duplicatePhrase(p.id) },
+                 PopItem("Apagar a frase", icon: "trash", line: true) { if e.phraseID == p.id { e.phraseID = nil }; e.removePhotos([p.id]) }]
             }.accessibilityElement().accessibilityLabel(p.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -284,7 +287,9 @@ struct PhraseEditor: View {
         }
     }
     private var ideas: some View {
-        Menu { ForEach(Phrase.ideas, id: \.self) { s in Button(s) { e.updatePhrase(id) { $0.text = s } } } } label: { Text("Ideias").font(.ui(12, .medium)).foregroundStyle(Mira.t1).frame(width: 82, height: Size.control).contentShape(Rectangle()) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2).allowsHitTesting(false)).fixedSize()
+        PopButton(name: "Ideias") { r in Pops.shared.pick(Phrase.ideas.map { s in PopItem(s, on: f.text == s) { e.updatePhrase(id) { $0.text = s } } }, under: r, owner: "Ideias") } label: {
+            HStack(spacing: 6) { Text("Ideias").font(.ui(12, .medium)); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute) }.foregroundStyle(Mira.t1).frame(width: 82, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+        }
     }
 }
 struct FlourishView: View {
@@ -320,14 +325,14 @@ struct BrowserCell: View {
                 if !drag.on { if !on { e.picked = [p.id]; e.pickAnchor = p.id }; drag.start(photos: on ? list.filter { e.picked.contains($0.id) }.map(\.id) : [p.id], items: [], source: .browser) }
                 drag.moved(d.location, e)
             }.onEnded { _ in if drag.on { drag.drop(e) } })
-            .contextMenu {
-                let ids = on ? list.filter { e.picked.contains($0.id) }.map(\.id) : [p.id]
-                Button("Juntar à lâmina atual") { e.add(ids, to: e.active) }
-                Button("Nova lâmina com \(ids.count == 1 ? "esta foto" : "estas fotos")") { e.newSpread(at: e.spreads.count, photos: ids) }
-                if used > 0, let i = e.spreads.firstIndex(where: { $0.items.contains { $0.photoID == p.id } }) { Button("Ir para a lâmina \(i + 1)") { e.go(i); e.selection = Set(e.spreads[i].items.filter { $0.photoID == p.id }.map(\.id)) } }
-                Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
-                Divider()
-                Button("Tirar do projeto") { e.removePhotos(Set(ids)) }
+            .rightMenu {
+                let ids = on ? list.filter { e.picked.contains($0.id) }.map(\.id) : [p.id], one = ids.count == 1
+                var l = [PopItem("Juntar à lâmina atual", icon: "plus.rectangle") { e.add(ids, to: e.active) },
+                         PopItem(one ? "Nova lâmina com esta foto" : "Nova lâmina com \(num(ids.count)) fotos", icon: "plus.rectangle.on.rectangle") { e.newSpread(at: e.spreads.count, photos: ids) }]
+                if used > 0, let i = e.spreads.firstIndex(where: { $0.items.contains { $0.photoID == p.id } }) { l.append(PopItem("Ir para a lâmina \(i + 1)", icon: "arrow.right") { e.go(i); if let s = e.current { e.selection = Set(s.items.filter { $0.photoID == p.id }.map(\.id)) } }) }
+                l.append(PopItem("Mostrar no Finder", icon: "folder", line: true) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) })
+                l.append(PopItem(one ? "Tirar do projeto" : "Tirar \(num(ids.count)) fotos do projeto", icon: "xmark", line: true) { e.removePhotos(Set(ids)) })
+                return l
             }
             .help(p.name).accessibilityElement().accessibilityLabel(p.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -359,7 +364,7 @@ struct Inspector: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let t = e.textSelection.flatMap({ id in e.current?.texts.first { $0.id == id } }), e.mode == .editar { TextPanel(e: e, t: t) }
                 else if let it = e.selectedItem, let p = e.photoMap[it.photoID] {
-                    if let f = p.phrase { head(p.name, ""); Fold("Frase") { PhraseEditor(e: e, id: p.id, f: f, w: width - 32) }; if e.mode == .editar { Fold("Posição, em cm") { RectFields(e: e, id: it.id, r: it.rect) } } }
+                    if let f = p.phrase { head(p.name, ""); if e.tab != .frases || !e.showBrowser || e.libraryOpen { Fold("Frase") { PhraseEditor(e: e, id: p.id, f: f, w: width - 32) } }; if e.mode != .editar, let c = e.current { Fold("Lâmina \(e.active + 1)") { SpreadPanel(e: e, s: c) } }; if e.mode == .editar { Fold("Posição, em cm") { RectFields(e: e, id: it.id, r: it.rect) } } }
                     else { head(p.name, ""); PhotoPanel(e: e, it: it, p: p, w: width - 32); ImageInfo(e: e, p: p, it: it) }
                 } else if e.tab == .fotos, e.picked.count == 1, let p = e.picked.first.flatMap({ e.photoMap[$0] }) {
                     head(p.name, ""); Fold("Design") { PhotoImage(path: p.path, tier: .preview).aspectRatio(p.aspect, contentMode: .fit).frame(maxHeight: width * 1.1).frame(maxWidth: .infinity) }; ImageInfo(e: e, p: p, it: nil)

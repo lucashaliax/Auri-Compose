@@ -223,10 +223,9 @@ struct AssemblyDialog: View {
     private func row(_ i: Int, _ c: Chapter) -> some View {
         HStack(spacing: 12) {
             HStack(spacing: 3) { ForEach(pick(c.photos)) { p in PhotoImage(path: p.path).aspectRatio(contentMode: .fill).frame(width: 46, height: 34).clipped() } }.frame(width: 145, alignment: .leading)
-            Menu {
-                ForEach(Moment.allCases, id: \.self) { m in Button(m.title) { parts[i].moment = m } }
-                if i > 0 { Divider(); Button("Juntar com o trecho de cima") { join(i) } }
-            } label: { HStack(spacing: 6) { Text(i < parts.count ? title(i) : "").font(.ui(12.5, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 8)).foregroundStyle(Mira.dim); Spacer(minLength: 0) }.frame(width: 150, height: Size.control).contentShape(Rectangle()) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            PopButton(name: "Momento") { r in
+                Pops.shared.pick(Moment.allCases.map { m in PopItem(m.title, on: c.moment == m) { if parts.indices.contains(i) { parts[i].moment = m } } } + (i > 0 ? [PopItem("Juntar com o trecho de cima", line: true) { join(i) }] : []), under: r, owner: "momento\(i)")
+            } label: { HStack(spacing: 6) { Text(i < parts.count ? title(i) : "").font(.ui(12.5, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 8)).foregroundStyle(Mira.dim); Spacer(minLength: 0) }.frame(width: 150, height: Size.control) }
             Spacer()
             Text("\(c.photos.count)").font(.mono(12)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing)
             HStack(spacing: 4) {

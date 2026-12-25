@@ -71,7 +71,8 @@ struct TopBar: View {
                     Button("Exportar") { AppModel.shared.show(.exportar) }.buttonStyle(MainButton(width: 96)).disabled(e.spreads.isEmpty || e.task != nil).help("⇧⌘E").measured("Exportar")
                 }.padding(.leading, 74).padding(.trailing, 14)
                 // No meio exato da janela.
-                Seg(items: [(Mode.montar, "Montar"), (.editar, "Editar"), (.ver, "Ver")], value: Binding(get: { e.mode }, set: { e.enter($0) })).measured("modos")
+                // A edição livre abre com dois cliques na foto; não é uma aba.
+                Seg(items: [(Mode.montar, "Montar"), (.ver, "Ver")], value: Binding(get: { e.mode == .ver ? .ver : .montar }, set: { e.enter($0) })).measured("modos")
             }.frame(height: 45)
             Knurl()
         }.background { Mira.panel.titleBar() }
@@ -117,7 +118,8 @@ struct Tools: View {
                         }.background(RoundedRectangle(cornerRadius: 6).fill(e.libraryOpen ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(e.libraryOpen ? Mira.t1 : Mira.line2)).disabled(!has).measured("Layouts")
                         Button { AppModel.shared.show(.montagem) } label: { HStack(spacing: 7) { Image(systemName: "sparkle").font(.system(size: 11)); Text("Montagem automática") } }.buttonStyle(PlainButton(width: 172)).disabled(e.shots.isEmpty).help("Distribui as fotos em lâminas, separando os momentos  ⌘R").measured("Montagem automática")
                     } else {
-                        Button { e.addText() } label: { HStack(spacing: 7) { Image(systemName: "textformat").font(.system(size: 12)); Text("Texto") } }.buttonStyle(PlainButton(width: 82)).disabled(e.current == nil)
+                        Button("Concluir") { e.enter(.montar) }.buttonStyle(MainButton(width: 96)).help("Return ou Esc")
+                        IconButton(icon: "textformat", name: "Adicionar texto") { e.addText() }.disabled(e.current == nil)
                         IconButton(icon: "square.3.layers.3d.top.filled", name: "Trazer para a frente") { e.arrange(front: true) }.disabled(e.selection.count != 1)
                         IconButton(icon: "square.3.layers.3d.bottom.filled", name: "Enviar para trás") { e.arrange(front: false) }.disabled(e.selection.count != 1)
                         Button("Salvar layout") { e.saveLayout() }.buttonStyle(PlainButton(width: 110)).disabled(!has)
@@ -269,7 +271,7 @@ struct SpreadCard: View {
                     if !on { e.go(i) } else { withAnimation(Motion.dim) { e.selection = []; e.panning = nil } }
                     if e.libraryOpen { e.closeLibrary() }
                 }
-                .contextMenu { menu }
+                .overlay { RightClick { p in let u = CGPoint(x: p.x / h, y: p.y / h); return s.items.last { $0.rect.contains(u) }.map(photoMenu) ?? menu }.accessibilityHidden(true) }
             HStack(spacing: 4) {
                 Text("\(i * 2 + 1)–\(i * 2 + 2)").font(.mono(11)).foregroundStyle(on ? Mira.t2 : Mira.dim).accessibilityLabel("Páginas \(i * 2 + 1) e \(i * 2 + 2)")
                 Spacer()
@@ -284,14 +286,22 @@ struct SpreadCard: View {
         RoundedRectangle(cornerRadius: 4).fill(hot ? Mira.red : Color(hex: 0x141413).opacity(0.75)).frame(width: 40, height: 22)
             .overlay { Image(systemName: "photo.on.rectangle").font(.system(size: 11)).foregroundStyle(.white) }.padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
     }
-    @ViewBuilder private var menu: some View {
-        Button("Ver layouts") { e.go(i); e.openLibrary() }
-        Button("Duplicar") { e.duplicate(i) }
-        Button("Lâmina em branco depois desta") { e.blankSpread(at: i + 1) }
-        if i + 1 < e.spreads.count { Button("Juntar com a próxima") { e.join(i) } }
-        if e.spreads.indices.contains(i), e.spreads[i].backgroundPhoto != nil { Button("Tirar a foto de fundo") { e.setBackground(nil, i) } }
-        Divider()
-        Button("Apagar a lâmina") { e.removeSpread(i) }
+    private var menu: [PopItem] {
+        guard e.spreads.indices.contains(i) else { return [] }
+        var l = [PopItem("Ver layouts", icon: "rectangle.split.2x1", key: "L") { e.go(i); e.openLibrary() }, PopItem("Duplicar", icon: "plus.square.on.square", key: "⌘D") { e.duplicate(i) }, PopItem("Lâmina em branco depois desta", icon: "plus.rectangle") { e.blankSpread(at: i + 1) }]
+        if i + 1 < e.spreads.count { l.append(PopItem("Juntar com a próxima", icon: "arrow.triangle.merge") { e.join(i) }) }
+        if e.spreads[i].backgroundPhoto != nil { l.append(PopItem("Tirar a foto de fundo", icon: "photo") { e.setBackground(nil, i) }) }
+        return l + [PopItem("Apagar a lâmina", icon: "trash", key: "⌘⌫", line: true) { e.removeSpread(i) }]
+    }
+    private func photoMenu(_ it: Item) -> [PopItem] {
+        let out = PopItem("Tirar da lâmina", icon: "minus.circle", key: "Del", line: true) { e.remove(e.selection.contains(it.id) ? e.selection : [it.id]) }
+        guard let p = e.photoMap[it.photoID], p.phrase == nil else { return [PopItem("Editar a frase", icon: "text.quote") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.editPhrase(it.photoID) }, out] }
+        return [PopItem("Enquadrar", icon: "crop") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.panning = it.id; e.say("Arraste para enquadrar, role para aproximar. Esc termina.") },
+                PopItem("Editar tamanho e posição", icon: "square.resize", key: "2 cliques") { if i != e.active { e.go(i) }; e.enter(.editar); e.selection = [it.id] },
+                PopItem("Enquadramento automático", icon: "viewfinder", disabled: it.crop == Crop()) { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } },
+                PopItem("Ver a foto grande", icon: "arrow.up.left.and.arrow.down.right") { withAnimation(Motion.open) { e.quickLook = it.photoID } },
+                PopItem("Usar como fundo da lâmina", icon: "photo", line: true) { let id = e.spreads.indices.contains(i) ? e.spreads[i].id : nil; e.remove([it.id]); if let k = e.spreads.firstIndex(where: { $0.id == id }) { e.setBackground(it.photoID, k) } },
+                PopItem("Mostrar no Finder", icon: "folder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }, out]
     }
 }
 
@@ -316,7 +326,8 @@ struct ItemOverlay: View {
             if e.libraryOpen { e.closeLibrary(); return }
             if i != e.active { e.go(i) }
             if NSApp.currentEvent?.clickCount == 2, isPhrase { e.selection = [it.id]; e.editPhrase(it.photoID); return }
-            if NSApp.currentEvent?.clickCount == 2 { withAnimation(Motion.dim) { e.selection = [it.id]; e.panning = it.id }; e.say("Arraste para enquadrar, role para aproximar. Esc termina."); return }
+            // Dois cliques abrem a edição já com esta foto escolhida.
+            if NSApp.currentEvent?.clickCount == 2 { e.enter(.editar); e.selection = [it.id]; return }
             withAnimation(Motion.dim) {
                 e.panning = e.panning == it.id ? it.id : nil; e.textSelection = nil; e.picked = []
                 if Mods.now.contains(.command) || Mods.now.contains(.shift) { if e.selection.remove(it.id) == nil { e.selection.insert(it.id) } } else { e.selection = [it.id] }
@@ -335,17 +346,6 @@ struct ItemOverlay: View {
             }
             if drag.on { drag.moved(d.location, e) }
         }.onEnded { _ in if start != nil { start = nil; e.endGesture() } else if drag.on { drag.drop(e) } })
-        .contextMenu {
-            if isPhrase { Button("Editar a frase") { e.selection = [it.id]; e.editPhrase(it.photoID) }; Divider(); Button("Tirar da lâmina") { e.remove([it.id]) } } else {
-            Button("Enquadrar") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.panning = it.id }
-            Button("Enquadramento automático") { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } }
-            Button("Ver a foto grande") { withAnimation(Motion.open) { e.quickLook = it.photoID } }
-            Button("Usar como fundo da lâmina") { let p = it.photoID; e.remove([it.id]); if e.spreads.indices.contains(i) { e.setBackground(p, i) } }
-            Button("Mostrar no Finder") { if let p = e.photoMap[it.photoID] { NSWorkspace.shared.activateFileViewerSelecting([p.url]) } }
-            Divider()
-            Button("Tirar da lâmina") { e.remove(e.selection.contains(it.id) ? e.selection : [it.id]) }
-            }
-        }
         .accessibilityElement().accessibilityLabel(e.photoMap[it.photoID]?.name ?? "Foto").accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
     }
 }

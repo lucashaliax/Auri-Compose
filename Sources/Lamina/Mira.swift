@@ -251,14 +251,17 @@ struct Pick<T: Hashable>: View {
     var name: String, items: [(T, String)]
     @Binding var value: T
     var width: CGFloat = 126
+    @State private var spot = CGRect.zero
+    @State private var over = false
+    @State private var pops = Pops.shared
     var body: some View {
-        Menu {
-            ForEach(items, id: \.0) { v, s in Button { value = v } label: { if v == value { Label(s, systemImage: "checkmark") } else { Text(s) } } }
-        } label: {
-            HStack { Text(items.first { $0.0 == value }?.1 ?? name).font(.ui(12, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 4); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute) }
-                .padding(.horizontal, 9).frame(width: width, height: Size.control).contentShape(Rectangle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).frame(width: width, height: Size.control)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2).allowsHitTesting(false)).accessibilityLabel(name)
+        let open = pops.pop?.owner == name && pops.pop?.spot == spot
+        Button { Pops.shared.pick(items.map { v, s in PopItem(s, on: v == value) { value = v } }, under: spot, owner: name) } label: {
+            HStack { Text(items.first { $0.0 == value }?.1 ?? name).font(.ui(12, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 4); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0)) }
+                .padding(.horizontal, 10).frame(width: width, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(open || over ? Mira.raised2 : Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { spot = $0 }
+            .accessibilityLabel(name).accessibilityValue(items.first { $0.0 == value }?.1 ?? "")
     }
 }
 

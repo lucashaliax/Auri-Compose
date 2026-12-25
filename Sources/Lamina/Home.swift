@@ -68,9 +68,8 @@ struct RecentRow: View {
             }.padding(.horizontal, 16).frame(height: 104).background(over ? Mira.panel : .clear).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over)
             .overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
-            .contextMenu {
-                Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p.path)]) }.disabled(!here)
-                Button("Tirar da lista") { Recents.shared.remove(p.path) }
+            .rightMenu {
+                [PopItem("Mostrar no Finder", icon: "folder", disabled: !here) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p.path)]) }, PopItem("Tirar da lista", icon: "xmark") { Recents.shared.remove(p.path) }]
             }
     }
 }

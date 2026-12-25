@@ -5,6 +5,8 @@ import CoreGraphics
 /// Brilho, contraste, preto e branco e nitidez. O mesmo cálculo na tela e no papel.
 public enum Toner {
     private static let ctx = CIContext(options: [.cacheIntermediates: false])
+    /// Sem gestão de cor: a nitidez mexe só no contraste das bordas e devolve os mesmos números, no mesmo perfil.
+    private static let raw = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
 
     public static func apply(_ i: CGImage, _ t: Tone) -> CGImage {
         guard !t.isNeutral else { return i }
@@ -26,8 +28,8 @@ public enum Toner {
     /// Nitidez de saída: 0 nenhuma, 1 baixa, 2 média, 3 alta.
     public static func sharpen(_ i: CGImage, _ level: Int, space: CGColorSpace) -> CGImage {
         guard level > 0 else { return i }
-        let c = CIImage(cgImage: i), k = [0, 0.25, 0.45, 0.8][min(level, 3)]
+        let c = CIImage(cgImage: i, options: [.colorSpace: NSNull()]), k = [0, 0.25, 0.45, 0.8][min(level, 3)]
         let s = c.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: [kCIInputRadiusKey: 1.1, kCIInputIntensityKey: k])
-        return ctx.createCGImage(s, from: c.extent, format: .RGBA8, colorSpace: space) ?? i
+        return raw.createCGImage(s, from: c.extent, format: .RGBA8, colorSpace: space) ?? i
     }
 }
