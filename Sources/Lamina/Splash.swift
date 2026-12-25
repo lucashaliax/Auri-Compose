@@ -29,12 +29,12 @@ struct Splash: View {
                 Emblem(split: split).frame(width: 150, height: 122)
                 VStack(spacing: 9) {
                     Text("AURI").font(.ui(13, .medium)).kerning(7).padding(.leading, 7).foregroundStyle(Mira.mute)
-                    Text("LÂMINA").font(.ui(38, .bold)).kerning(13).padding(.leading, 13).foregroundStyle(Mira.t1)
+                    Text("COMPOSE").font(.ui(38, .bold)).kerning(13).padding(.leading, 13).foregroundStyle(Mira.t1)
                 }.opacity(named ? 1 : 0).offset(y: named ? 0 : 6)
             }
         }
         .opacity(out ? 0 : 1).contentShape(Rectangle()).onTapGesture(perform: leave)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Auri Lâmina")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Auri Compose")
         .task {
             if Motion.reduce { split = 1; named = true } else {
                 try? await Task.sleep(for: .milliseconds(80))

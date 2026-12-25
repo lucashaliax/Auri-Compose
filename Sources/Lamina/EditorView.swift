@@ -17,33 +17,44 @@ struct EditorView: View {
         ZStack {
             VStack(spacing: 0) {
                 TopBar(e: e)
-                switch e.mode {
-                case .ver: Viewer(e: e).transition(.opacity)
-                case .montar, .editar:
-                    Tools(e: e)
-                    HStack(spacing: 0) {
+                // As telas ficam uma sobre a outra durante a troca, sem empurrar nada.
+                ZStack {
+                    if e.mode == .ver { Viewer(e: e).transition(.opacity.combined(with: .scale(scale: 0.97))) } else {
                         VStack(spacing: 0) {
-                            if e.mode == .montar {
-                                if e.libraryOpen { LibraryDrawer(e: e).transition(.move(edge: .top)).zIndex(1) }
-                                SpreadCanvas(e: e).track(\.canvas)
-                                Rectangle().fill(Mira.line).frame(height: 1)
-                                Timeline(e: e).frame(height: 88).track(\.timeline)
-                            } else { FreeEdit(e: e).transition(.opacity) }
-                            if e.showBrowser, !e.libraryOpen {
-                                grip
-                                Browser(e: e).frame(height: galleryH).track(\.browser).transition(.move(edge: .bottom))
-                            }
-                        }.clipped()
-                        if e.showInspector {
-                            side
-                            Inspector(e: e, width: sideW).frame(width: sideW).transition(.move(edge: .trailing))
-                        }
-                    }.clipped()
+                            Tools(e: e)
+                            HStack(spacing: 0) {
+                                VStack(spacing: 0) {
+                                    ZStack {
+                                        if e.mode == .montar { desk.transition(.opacity) }
+                                        // A lâmina cresce do tamanho que tinha até o da edição, e volta.
+                                        else { FreeEdit(e: e).transition(.scale(scale: 0.8, anchor: UnitPoint(x: 0.5, y: 0.42)).combined(with: .opacity)) }
+                                    }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                                    if e.showBrowser, !e.libraryOpen {
+                                        VStack(spacing: 0) { grip; Browser(e: e).frame(height: galleryH).track(\.browser) }.transition(.move(edge: .bottom).combined(with: .opacity))
+                                    }
+                                }.clipped()
+                                if e.showInspector {
+                                    HStack(spacing: 0) { side; Inspector(e: e, width: sideW).frame(width: sideW) }.transition(.move(edge: .trailing).combined(with: .opacity))
+                                }
+                            }.clipped()
+                        }.transition(.opacity)
+                    }
                 }
             }
             if drag.on { DragGhost(e: e, drag: drag) }
-            if let q = e.quickLook, let p = e.photoMap[q] { QuickLook(p: p) { withAnimation(Motion.close) { e.quickLook = nil } }.transition(.opacity) }
+            if let q = e.quickLook, let p = e.photoMap[q] { QuickLook(p: p) { withAnimation(Motion.close) { e.quickLook = nil } }.transition(.opacity.combined(with: .scale(scale: 0.98))) }
         }.background(Mira.bg).onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+    }
+
+    /// A mesa de montagem: biblioteca, lâminas e timeline.
+    private var desk: some View {
+        VStack(spacing: 0) {
+            if e.libraryOpen { LibraryDrawer(e: e).transition(.move(edge: .top).combined(with: .opacity)).zIndex(1) }
+            SpreadCanvas(e: e).track(\.canvas)
+            if e.showTimeline {
+                VStack(spacing: 0) { Rectangle().fill(Mira.line).frame(height: 1); Timeline(e: e).frame(height: 88).track(\.timeline) }.transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
     }
 
     /// Puxe para deixar o painel mais largo ou mais estreito.
@@ -65,7 +76,8 @@ struct TopBar: View {
             ZStack {
                 HStack(spacing: 10) {
                     IconButton(icon: "chevron.left", name: "Projetos", key: "⌘W", framed: false) { AppModel.shared.close() }
-                    Text(e.project.name).font(.ui(16, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.tail).frame(width: 250, alignment: .leading).help(e.project.name)
+                    // O aviso de salvo fica sempre logo depois do nome.
+                    HStack(spacing: 14) { Text(e.project.name).font(.ui(16, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.tail).help(e.project.name); SaveMark(e: e) }.frame(maxWidth: 366, alignment: .leading)
                     Spacer(minLength: 0)
                     if let t = e.task { TaskBox(t: t) { e.cancel() }.transition(.opacity) }
                     Button("Exportar") { AppModel.shared.show(.exportar) }.buttonStyle(MainButton(width: 96)).disabled(e.spreads.isEmpty || e.task != nil).help("⇧⌘E").measured("Exportar")
@@ -76,6 +88,22 @@ struct TopBar: View {
             }.frame(height: 45)
             Knurl()
         }.background { Mira.panel.titleBar() }
+    }
+}
+
+/// Sempre à vista: diz que o projeto está gravado e a que horas. Clicar abre as versões anteriores.
+struct SaveMark: View {
+    var e: Editor
+    @State private var over = false
+    var body: some View {
+        let text = e.unsaved ? "Só neste Mac" : e.saving ? "Salvando…" : e.savedAt.map { "Salvo às " + $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "pt_BR"))) } ?? "Salvo"
+        Button { AppModel.shared.show(.versoes) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: e.unsaved ? "exclamationmark.triangle" : e.saving ? "arrow.triangle.2.circlepath" : "checkmark").font(.system(size: 9.5, weight: .medium)).contentTransition(.symbolEffect(.replace)).frame(width: 12)
+                Text(text).font(.ui(11)).lineLimit(1).contentTransition(.opacity)
+            }.foregroundStyle(e.unsaved || over ? Mira.t1 : Mira.dim).frame(width: 104, height: Size.control, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.open, value: text).animation(Motion.hover, value: over)
+            .help(e.unsaved ? "O disco do projeto não responde. As mudanças estão guardadas neste Mac." : "O projeto salva sozinho. Clique para ver as versões anteriores.").measured("salvo")
     }
 }
 
@@ -99,7 +127,7 @@ struct Tools: View {
         return e.active < e.spreads.count ? "Lâmina \(e.active + 1) de \(e.spreads.count)   \(f)" : e.spreads.isEmpty ? "\(num(e.shots.count)) fotos" : "\(e.spreads.count) lâminas   \(f)"
     }
     @State private var drag = DragState.shared
-    private static let left: CGFloat = 424, right: CGFloat = 64
+    private static let left: CGFloat = 506, right: CGFloat = 100
     var body: some View {
         let has = e.current?.items.isEmpty == false
         GeometryReader { g in
@@ -117,6 +145,7 @@ struct Tools: View {
                             IconButton(icon: "chevron.right", name: "Próximo layout", key: "↓", framed: false) { e.step(1) }
                         }.background(RoundedRectangle(cornerRadius: 6).fill(e.libraryOpen ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(e.libraryOpen ? Mira.t1 : Mira.line2)).disabled(!has).measured("Layouts")
                         Button { AppModel.shared.show(.montagem) } label: { HStack(spacing: 7) { Image(systemName: "sparkle").font(.system(size: 11)); Text("Montagem automática") } }.buttonStyle(PlainButton(width: 172)).disabled(e.shots.isEmpty).help("Distribui as fotos em lâminas, separando os momentos  ⌘R").measured("Montagem automática")
+                        ClearButton(e: e).measured("Limpar")
                     } else {
                         Button("Concluir") { e.enter(.montar) }.buttonStyle(MainButton(width: 96)).help("Return ou Esc")
                         IconButton(icon: "textformat", name: "Adicionar texto") { e.addText() }.disabled(e.current == nil)
@@ -127,8 +156,9 @@ struct Tools: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 display.frame(width: box).measured("mostrador").offset(x: centered ? 0 : room / 2 - Self.right - 8 - box / 2)
                 HStack(spacing: 8) {
-                    IconButton(icon: "rectangle.bottomthird.inset.filled", name: "Fotos", key: "⌥⌘1", on: e.showBrowser) { withAnimation(Motion.move) { e.showBrowser.toggle() } }
-                    IconButton(icon: "sidebar.right", name: "Painel", key: "⌥⌘2", on: e.showInspector) { withAnimation(Motion.move) { e.showInspector.toggle() } }
+                    IconButton(icon: "rectangle.bottomthird.inset.filled", name: "Fotos", key: "R", on: e.showBrowser) { e.toggleBrowser() }
+                    IconButton(icon: "rectangle.split.3x1", name: "Timeline", key: "T", on: e.showTimeline) { e.toggleTimeline() }.disabled(e.mode != .montar)
+                    IconButton(icon: "sidebar.right", name: "Painel", key: "I", on: e.showInspector) { e.toggleInspector() }
                 }.frame(maxWidth: .infinity, alignment: .trailing)
             }.padding(.horizontal, 14).frame(width: g.size.width, height: g.size.height)
         }.frame(height: 42).background(Mira.panel).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
@@ -138,6 +168,23 @@ struct Tools: View {
         let text = drag.text ?? e.message ?? (e.unsaved ? "Guardado só neste Mac. Aguardando o disco do projeto." : nil)
         return Text(text ?? status).font(text == nil ? .mono(11.5) : .ui(12, .medium)).foregroundStyle(text == nil ? Mira.t2 : Mira.t1).lineLimit(1).minimumScaleFactor(0.8).help(text ?? "")
             .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+    }
+}
+
+/// Limpar a lâmina é um clique. Limpar tudo fica na setinha, e ainda pede confirmação.
+struct ClearButton: View {
+    var e: Editor
+    @State private var pops = Pops.shared
+    @State private var over = false
+    var body: some View {
+        let c = e.current, has = c.map { !$0.items.isEmpty || !$0.texts.isEmpty || $0.backgroundPhoto != nil } ?? false, open = pops.pop?.owner == "Limpar"
+        HStack(spacing: 0) {
+            Button { e.clearSpread() } label: { Text("Limpar").font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.faint).frame(width: 66, height: Size.control).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(!has).help("Tira as fotos desta lâmina. ⌘Z desfaz.").accessibilityLabel("Limpar a lâmina")
+            Rectangle().fill(Mira.line2).frame(width: 1, height: Size.control)
+            PopButton(name: "Mais opções de limpar") { r in
+                Pops.shared.menu([PopItem("Limpar esta lâmina", icon: "eraser", disabled: !has) { e.clearSpread() }, PopItem("Limpar o álbum inteiro…", icon: "trash", line: true, disabled: e.spreads.isEmpty) { AppModel.shared.show(.limpar) }], under: CGRect(x: r.maxX - 91, y: r.minY, width: 91, height: r.height), owner: "Limpar")
+            } label: { Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0)).frame(width: 24, height: Size.control) }
+        }.background(RoundedRectangle(cornerRadius: 6).fill(open ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open ? Mira.t1 : Mira.line2).allowsHitTesting(false))
     }
 }
 

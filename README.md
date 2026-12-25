@@ -1,6 +1,6 @@
-# Lâmina
+# Auri Compose
 
-App de Mac para montar álbuns de casamento em lâminas. Nome provisório.
+App de Mac para montar álbuns de casamento em lâminas.
 
 Swift nativo, só para Mac com chip Apple, macOS 15 ou mais novo. Segue a linguagem visual Mira, a mesma do Select.
 
@@ -15,12 +15,16 @@ Swift nativo, só para Mac com chip Apple, macOS 15 ou mais novo. Segue a lingua
 ## Comandos
 
 ```bash
-./montar.sh          # monta o Lamina.app nesta pasta
+./montar.sh          # monta o Auri Compose.app nesta pasta
 ./testar-motor.sh    # testa o motor
 ./testar.sh          # usa o app sozinho, confere cada passo e fotografa as telas
 ```
 
 Outras provas do app: `LAMINA_PROVA=dados`, `LAMINA_PROVA=peso` e `LAMINA_PROVA=queda` antes de `./testar.sh`.
+
+## Nomes
+
+O app nasceu como Lâmina. Por dentro, os módulos e a identificação `com.lucashenrique.lamina` ficaram com esse nome, para as preferências e permissões de quem já usa não se perderem. Projetos novos são `.acp`; os `.lamina` continuam abrindo.
 
 ## Regras
 

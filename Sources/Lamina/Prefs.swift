@@ -56,9 +56,9 @@ struct PrefsDialog: View {
     @State private var cache: Int64?
     var body: some View {
         DialogShell(title: "Preferências", close: AppModel.shared.hide) {
-            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Qualidade da imagem")], value: $tab)
-            Group {
-                switch tab { case .geral: geral; case .interacao: interacao; case .inspetor: inspetor; case .qualidade: qualidade }
+            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Qualidade da imagem")], value: $tab, fill: true)
+            ZStack(alignment: .topLeading) {
+                switch tab { case .geral: geral.transition(.opacity); case .interacao: interacao.transition(.opacity); case .inspetor: inspetor.transition(.opacity); case .qualidade: qualidade.transition(.opacity) }
             }.frame(maxHeight: .infinity, alignment: .top)
         } footer: { Text("Tudo é salvo na hora").font(.ui(11)).foregroundStyle(Mira.dim); Spacer(); Button("Concluir") { AppModel.shared.hide() }.buttonStyle(MainButton()) }
     }
@@ -88,7 +88,7 @@ struct PrefsDialog: View {
             row("Ao soltar uma foto em cima de outra", "A tecla Option faz o contrário.") { Seg(items: [(false, "Troca"), (true, "Junta à lâmina")], value: $p.dropAdds) }
             row("Ao criar uma lâmina nova") { Seg(items: [(true, "Ir para ela"), (false, "Ficar onde estou")], value: $p.goToNew) }
             row("Regra dos terços sobre a foto") { Seg(items: [(0, "Ao enquadrar"), (1, "Sempre"), (2, "Nunca")], value: $p.thirds) }
-            row("Velocidade da rolagem") { HStack(spacing: 8) { Slide(value: $p.wheel, range: 0.4...2.5, name: "Velocidade da rolagem", reset: 1).frame(width: 150); Text("\(Int((p.wheel * 100).rounded()))%").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }
+            row("Velocidade da rolagem") { HStack(spacing: 8) { Slide(value: $p.wheel, range: 0.4...2.5, name: "Velocidade da rolagem", reset: 1).frame(width: 190); Text("\(Int((p.wheel * 100).rounded()))%").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }
             Check(name: "Mostrar também os layouts que mudam a ordem das fotos", on: $p.showReorder)
         }
     }
@@ -107,7 +107,7 @@ struct PrefsDialog: View {
     private var qualidade: some View {
         VStack(alignment: .leading, spacing: 18) {
             SectionLabel("Exportação")
-            row("Qualidade do JPG") { HStack(spacing: 8) { Slide(value: $p.quality, range: 60...100, name: "Qualidade do JPG", reset: 100).frame(width: 190); Text("\(Int(p.quality.rounded()))").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 30, alignment: .trailing) } }
+            row("Qualidade do JPG") { HStack(spacing: 8) { Slide(value: $p.quality, range: 60...100, name: "Qualidade do JPG", reset: 100).frame(width: 190); Text("\(Int(p.quality.rounded()))").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }
             row("Nitidez de saída", "Compensa a leve perda ao reduzir a foto para o tamanho do papel.") { Pick(name: "Nitidez", items: Prefs.sharpNames.enumerated().map { ($0.offset, $0.element) }, value: $p.sharpness, width: 180) }
             SectionLabel("Aviso de resolução")
             row("Avisar quando a foto passar de", "Acima disso a foto pode perder nitidez no papel.") { HStack(spacing: 8) { Slide(value: $p.limit, range: 100...200, name: "Limite de ampliação", reset: 120).frame(width: 190); Text("\(Int(p.limit.rounded()))%").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }

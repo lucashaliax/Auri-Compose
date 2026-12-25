@@ -3,7 +3,7 @@ import AppKit
 import LaminaCore
 
 enum Mode: Hashable { case montar, editar, ver }
-enum DialogKind: Equatable { case novo, exportar, montagem, preferencias(PrefTab) }
+enum DialogKind: Equatable { case novo, exportar, montagem, versoes, limpar, preferencias(PrefTab) }
 enum BrowserTab: Hashable { case fotos, frases }
 enum UseFilter: Hashable { case todas, livres, usadas }
 enum SortBy: Hashable { case hora, nome }
@@ -34,6 +34,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     var panning: UUID?
     var showBrowser = true
     var showInspector = true
+    var showTimeline = true
     var quickLook: UUID?
     var message: String?
     var task: TaskState?
@@ -62,8 +63,12 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var lastSave: Date?
+    @ObservationIgnored private var pendingChange = false
     /// O arquivo do projeto não pôde ser gravado; as mudanças estão guardadas neste Mac.
     private(set) var unsaved = false
+    /// O que o topo mostra: esperando gravar, ou a hora da última gravação.
+    private(set) var saving = false
+    private(set) var savedAt: Date?
     /// Fotos que não estão mais no lugar.
     private(set) var lost: Set<UUID> = []
     @ObservationIgnored private var checkedAt = Date.distantPast
@@ -78,7 +83,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
 
     init(project: Project, url: URL) {
         self.project = project; self.url = url
-        refreshMaps(); noteRecent()
+        savedAt = project.modified; refreshMaps(); noteRecent()
         if let d = try? Data(contentsOf: url) { Backups.queue.async { Backups.keep(d, url, every: 0) } }
         check(); Task { await findSubjects() }
     }
@@ -138,7 +143,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     /// Mudou algo: grava daqui a pouco, fora da tela principal, para um disco lento não travar o app.
     private func save() {
         guard !closed else { return }
-        saveTask?.cancel()
+        pendingChange = true; saveTask?.cancel(); if !saving { saving = true }
         saveTask = Task { try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { write(wait: false) } }
     }
     /// Grava já e espera terminar.
@@ -149,14 +154,14 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         var d = try? p.data()
         if d == nil { p.heal(); project = p; refreshMaps(); d = try? p.data() }
         guard let d else { problem = "Não foi possível preparar o projeto para gravar."; return }
-        let u = url, when = p.modified
+        let u = url, when = p.modified; pendingChange = false
         if wait { let r = Backups.queue.sync { Result { try Backups.commit(d, u) } }; saved(r, when) }
         else { Backups.queue.async { let r = Result { try Backups.commit(d, u) }; DispatchQueue.main.async { MainActor.assumeIsolated { self.saved(r, when) } } } }
     }
     private func saved(_ r: Result<Void, Error>, _ when: Date) {
         switch r {
         case .success:
-            lastSave = when
+            lastSave = when; savedAt = when; if !pendingChange { saving = false }
             if unsaved { unsaved = false; if !closed { say("O disco voltou. Projeto gravado.") } }
             retryTask?.cancel(); retryTask = nil; noteRecent()
         case .failure:
@@ -240,7 +245,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         if libraryOpen, !project.spreads.indices.contains(n) { closeLibrary() }
     }
     func enter(_ m: Mode) {
-        withAnimation(Motion.open) {
+        withAnimation(Motion.screen) {
             if m == .ver { selection = []; textSelection = nil; if active >= project.spreads.count { active = max(0, project.spreads.count - 1); scroll = CGFloat(active) } }
             mode = m; libraryOpen = false; preview = nil; panning = nil
         }
@@ -486,6 +491,34 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         }
         go(i + 1)
     }
+    /// Tira tudo da lâmina atual. As fotos continuam na galeria.
+    func clearSpread() {
+        guard let s = current, !s.items.isEmpty || !s.texts.isEmpty || s.backgroundPhoto != nil else { return }
+        edit { p in p.spreads[self.active].items = []; p.spreads[self.active].texts = []; p.spreads[self.active].backgroundPhoto = nil; p.spreads[self.active].layoutID = nil }
+        selection = []; textSelection = nil; say("Lâmina \(active + 1) limpa. ⌘Z desfaz.")
+    }
+    /// Recomeça o álbum: tira todas as lâminas, e as fotos ficam na galeria. Antes, guarda uma versão.
+    func clearAlbum() {
+        guard !project.spreads.isEmpty else { return }
+        keepVersion(); if libraryOpen { closeLibrary() }
+        let n = project.spreads.count; edit { $0.spreads = [] }
+        selection = []; textSelection = nil; panning = nil; go(0); say("\(n) \(n == 1 ? "lâmina limpa" : "lâminas limpas"). ⌘Z desfaz.")
+    }
+    private func keepVersion() { var p = project; p.modified = Date(); if let d = try? p.data() { let u = url; Backups.queue.sync { Backups.keep(d, u, every: 0) } } }
+    /// Volta a montagem a uma versão antiga. O estado de agora vira uma versão, e ⌘Z também desfaz.
+    func goBack(to v: Project) {
+        keepVersion(); if libraryOpen { closeLibrary() }
+        edit { p in
+            p.spreads = v.spreads; p.spec = v.spec
+            // Fotos importadas depois continuam no projeto, e o endereço que vale é o de agora.
+            let have = Set(p.photos.filter { $0.phrase == nil }.map(\.id)), old = Dictionary(v.photos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            p.photos = p.photos.map { $0.phrase != nil ? old[$0.id] ?? $0 : $0 } + v.photos.filter { x in !have.contains(x.id) && !p.photos.contains { $0.id == x.id } }
+        }
+        layoutCache = [:]; selection = []; go(min(active, max(0, project.spreads.count - 1))); say("Versão recuperada. ⌘Z volta ao que estava.")
+    }
+    func toggleBrowser() { withAnimation(Motion.panel) { showBrowser.toggle() } }
+    func toggleInspector() { withAnimation(Motion.panel) { showInspector.toggle() } }
+    func toggleTimeline() { withAnimation(Motion.panel) { showTimeline.toggle() } }
     func blankSpread(at i: Int) { edit { $0.spreads.insert(Spread(), at: min(i, $0.spreads.count)) }; go(i) }
 
     /// Corta a lâmina `i` antes da foto `k`.

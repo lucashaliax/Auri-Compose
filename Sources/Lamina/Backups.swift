@@ -22,11 +22,16 @@ enum Backups {
     /// Guarda uma versão com data. Ficam as 20 últimas.
     static func keep(_ d: Data, _ u: URL, every: TimeInterval) {
         let l = dated(u)
+        // Abrir e fechar sem mudar nada não cria versão repetida.
+        if let f = l.first, (try? Data(contentsOf: f)) == d { return }
         if let t = l.first.flatMap({ try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }), Date().timeIntervalSince(t) < every { return }
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         try? d.write(to: folder(u).appendingPathComponent(f.string(from: Date()) + ".lamina"), options: .atomic)
         for o in dated(u).dropFirst(20) { try? FileManager.default.removeItem(at: o) }
     }
+    struct Version: Identifiable, Sendable { var id: String, project: Project, date: Date }
+    /// Versões que ainda abrem, da mais nova para a mais antiga.
+    static func versions(_ u: URL) -> [Version] { dated(u).compactMap { f in (try? Project.load(f)).map { Version(id: f.lastPathComponent, project: $0, date: $0.modified) } }.sorted { $0.date > $1.date } }
     static func dated(_ u: URL) -> [URL] { list(folder(u)).filter { !["pendente.lamina", "ultima.lamina"].contains($0.lastPathComponent) } }
     private static func list(_ d: URL) -> [URL] { ((try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "lamina" }.sorted { $0.lastPathComponent > $1.lastPathComponent } }
 

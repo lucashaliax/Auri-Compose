@@ -68,6 +68,7 @@ func projeto() -> Project {
             c.setFillColor(gray: 0, alpha: 0.4); c.fill(CGRect(x: x + 120, y: y, width: 0.7, height: 120))
         }
     }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
     try Exporter.jpeg(c.makeImage()!, quality: 0.9, dpi: 72).write(to: base.appendingPathComponent("layouts.jpg"))
 }
 

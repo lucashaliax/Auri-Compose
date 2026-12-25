@@ -65,11 +65,14 @@ struct Leaf: View {
     var e: Editor, t: Turn, k: Int, hinge: Hinge, done: () -> Void
     @State private var q: CGFloat
     static let time = 0.62 * Motion.slow
+    /// Intervalo entre uma lâmina e a próxima com a tecla segurada.
+    static let pace = 0.15
     init(e: Editor, t: Turn, k: Int, hinge: Hinge, done: @escaping () -> Void) { self.e = e; self.t = t; self.k = k; self.hinge = hinge; self.done = done; _q = State(initialValue: t.forward ? 0 : 1) }
     var body: some View {
+        // Cada face vira uma imagem só: girar várias ao mesmo tempo fica leve.
         let z = Double(k + 1) * (t.forward ? 1 : -1)
-        Half(e: e, i: t.lo, right: true, hinge: hinge).modifier(Face(q: q, back: false, hinge: hinge)).offset(x: hinge.w / 2).zIndex(100 - z)
-        Half(e: e, i: t.hi, right: false, hinge: hinge).modifier(Face(q: q, back: true, hinge: hinge)).offset(x: -hinge.w / 2).zIndex(100 + z)
+        Half(e: e, i: t.lo, right: true, hinge: hinge).drawingGroup().modifier(Face(q: q, back: false, hinge: hinge)).offset(x: hinge.w / 2).zIndex(100 - z)
+        Half(e: e, i: t.hi, right: false, hinge: hinge).drawingGroup().modifier(Face(q: q, back: true, hinge: hinge)).offset(x: -hinge.w / 2).zIndex(100 + z)
         Edge(q: q, hinge: hinge, thick: max(3, hinge.h * 0.009)).fill(LinearGradient(colors: [Color(hex: 0xF3EFE6), Color(hex: 0xC9C2B4)], startPoint: .leading, endPoint: .trailing)).frame(width: hinge.w * 2, height: hinge.h).zIndex(200)
             .onAppear {
                 #if ROTEIRO
@@ -135,8 +138,8 @@ struct Viewer: View {
     private func turn(_ a: Int, _ b: Int) {
         guard a != b, a >= 0, b >= 0 else { return }
         if Motion.reduce { turns = []; rest = b; return }
-        // Apertar várias vezes seguidas põe várias folhas no ar. Mudar de lado, ou passar de quatro, assenta as que estavam virando.
-        if let l = turns.last, l.forward != (b > a) || turns.count >= 4 || l.to != a { turns = []; rest = a }
+        // Apertar várias vezes seguidas põe várias folhas no ar. Mudar de lado, ou passar de doze, assenta as que estavam virando.
+        if let l = turns.last, l.forward != (b > a) || turns.count >= 12 || l.to != a { turns = []; rest = a }
         turns.append(Turn(from: a, to: b))
     }
     private func finish(_ t: Turn) {
@@ -145,7 +148,11 @@ struct Viewer: View {
     }
     /// Deixa prontas as fotos das lâminas vizinhas, para nenhuma aparecer em branco durante o giro.
     private func warm() async {
-        for d in [0, 1, -1, 2, -2] { for (p, t) in e.pictures(e.active + d) { if Task.isCancelled { return }; await ImageLoader.shared.warm(p, .preview, t) } }
+        // Várias ao mesmo tempo e mais longe para os dois lados: com a tecla segurada, as próximas já estão prontas.
+        for d in [[0, 1, -1], [2, -2, 3], [-3, 4, 5]] {
+            if Task.isCancelled { return }
+            await withTaskGroup(of: Void.self) { g in for k in d { for (p, t) in e.pictures(e.active + k) { g.addTask { await ImageLoader.shared.warm(p, .preview, t) } } } }
+        }
     }
 }
 

@@ -23,7 +23,7 @@ struct SampleLayout: View {
         Canvas { c, s in
             c.fill(Path(CGRect(origin: .zero, size: s)), with: .color(Color(hex: 0xF3F1EC)))
             for r in rects { c.fill(Path(CGRect(x: r.minX * s.height, y: r.minY * s.height, width: r.width * s.height, height: r.height * s.height).insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(hex: 0x8D8980))) }
-        }.frame(width: 92, height: 46).opacity(ok ? 1 : 0.2)
+        }.frame(width: 72, height: 36).opacity(ok ? 1 : 0.2)
     }
     static let all: [[CGRect]] = {
         func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
@@ -51,7 +51,6 @@ struct NewDialog: View {
     @State private var border = 0.0
     @State private var borderHex = 0
     @State private var gap = 4.0
-    @FocusState private var focus: Bool
     @State private var presets = Presets.shared
     private var clean: String { name.trimmingCharacters(in: .whitespaces) }
     private var list: [AlbumSpec] { wide ? AlbumSpec.wides : AlbumSpec.squares }
@@ -59,29 +58,31 @@ struct NewDialog: View {
     private var okSize: Bool { spec.widthCM > 5 && spec.heightCM > 5 && spec.W <= 5 && spec.W >= 0.8 }
 
     var body: some View {
-        DialogShell(title: "Novo projeto", close: AppModel.shared.hide) {
+        DialogShell(title: "Novo projeto", size: Size.slim, close: AppModel.shared.hide) {
             ZStack(alignment: .top) { if step == 1 { first.transition(.opacity) } else { second.transition(.opacity) } }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } footer: {
-            Text("\(num(spec.pixelWidth)) × \(num(spec.pixelHeight)) px por lâmina").font(.mono(11)).foregroundStyle(Mira.dim).lineLimit(1); Spacer()
+            // Dois botões iguais, na largura toda.
             if step == 1 {
-                Button("Cancelar") { AppModel.shared.hide() }.buttonStyle(PlainButton(width: Size.second))
-                Button("Próximo", action: next).buttonStyle(MainButton()).disabled(clean.isEmpty || !okSize)
+                Button("Cancelar") { AppModel.shared.hide() }.buttonStyle(PlainButton(width: 204))
+                Button("Próximo", action: next).buttonStyle(MainButton(width: 204)).disabled(clean.isEmpty || !okSize)
             } else {
-                Button("Voltar") { withAnimation(Motion.open) { step = 1 } }.buttonStyle(PlainButton(width: Size.second))
-                Button("Iniciar", action: create).buttonStyle(MainButton())
+                Button("Voltar") { withAnimation(Motion.open) { step = 1 } }.buttonStyle(PlainButton(width: 204))
+                Button("Iniciar", action: create).buttonStyle(MainButton(width: 204))
             }
-        }.onAppear { focus = true }
+        }
     }
     private func next() { guard !clean.isEmpty, okSize else { return }; withAnimation(Motion.open) { step = 2 } }
 
     private var first: some View {
         VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) { SectionLabel("Nome do projeto"); Field(hint: "Nome do projeto", text: $name).focused($focus).onSubmit(next) }
-            Seg(items: [(.tamanho, "Tamanho do álbum"), (.personalizado, "Personalizado")], value: $tab)
-            if tab == .tamanho {
-                HStack(alignment: .top, spacing: 14) { shape(false, "Quadrado", 1, AlbumSpec.squares, $square); shape(true, "Horizontal", 1.42, AlbumSpec.wides, $broad); Spacer() }
-                Text("Lâmina aberta de \(dec(spec.widthCM, 2)) × \(dec(spec.heightCM, 2)) cm, \(Int(spec.dpi)) ppp. Se a sua gráfica pedir outra medida, use Personalizado.").font(.ui(11.5)).foregroundStyle(Mira.dim).lineLimit(2, reservesSpace: true)
-            } else { custom }
+            VStack(alignment: .leading, spacing: 8) { SectionLabel("Nome do projeto"); Field(hint: "Ana & Leo", text: $name, auto: true).onSubmit(next) }
+            Seg(items: [(.tamanho, "Tamanho do álbum"), (.personalizado, "Personalizado")], value: $tab, fill: true)
+            ZStack(alignment: .topLeading) { if tab == .tamanho {
+                VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 8) { shape(false, "Quadrado", 1, AlbumSpec.squares, $square); shape(true, "Horizontal", 1.42, AlbumSpec.wides, $broad) }
+Text("Lâmina aberta: \(dec(spec.widthCM, 2)) × \(dec(spec.heightCM, 2)) cm  ·  \(num(spec.pixelWidth)) × \(num(spec.pixelHeight)) px").font(.mono(11)).foregroundStyle(Mira.dim).lineLimit(1).frame(maxWidth: .infinity)
+                }.transition(.opacity)
+            } else { custom.transition(.opacity) } }
         }
     }
     private func shape(_ w: Bool, _ title: String, _ r: CGFloat, _ l: [AlbumSpec], _ v: Binding<String>) -> some View {
@@ -89,35 +90,38 @@ struct NewDialog: View {
         return VStack(spacing: 10) {
             Button { withAnimation(Motion.open) { wide = w } } label: {
                 VStack(spacing: 11) { AlbumIcon(ratio: r, on: on); Text(title).font(.ui(12, .medium)).foregroundStyle(on ? Mira.t1 : Mira.mute) }
-                    .frame(width: 150, height: 118).background(RoundedRectangle(cornerRadius: 6).fill(on ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
+                    .frame(width: 204, height: 164).background(RoundedRectangle(cornerRadius: 6).fill(on ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
-            Pick(name: "Tamanho", items: l.map { ($0.name, $0.name + " cm") }, value: Binding(get: { v.wrappedValue }, set: { v.wrappedValue = $0; wide = w }), width: 150).opacity(on ? 1 : 0.45)
+            Pick(name: "Tamanho", items: l.map { ($0.name, $0.name + " cm") }, value: Binding(get: { v.wrappedValue }, set: { v.wrappedValue = $0; wide = w }), width: 204).opacity(on ? 1 : 0.45)
         }
     }
 
     private var custom: some View {
         let u = c.units
         func f(_ n: String, _ v: CGFloat, _ set: @escaping (CGFloat) -> Void) -> some View {
-            HStack { Text(n).font(.ui(12)).foregroundStyle(Mira.mute); Spacer(minLength: 6); NumField(name: n, value: u.show(v), unit: u == .pol ? "pol" : u.rawValue, width: 96) { set(min(200, max(0, u.toCM($0)))) } }
+            HStack { Text(n).font(.ui(12)).foregroundStyle(Mira.mute); Spacer(minLength: 6); NumField(name: n, value: u.show(v), unit: u == .pol ? "pol" : u.rawValue, width: 108) { set(min(200, max(0, u.toCM($0)))) } }
         }
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Pick(name: "Tamanhos salvos", items: [("", presets.list.isEmpty ? "Nenhum salvo ainda" : "Novo tamanho")] + presets.list.map { ($0.name, $0.name) }, value: Binding(get: { saved }, set: { n in saved = n; if let s = presets.list.first(where: { $0.name == n }) { c = s; presetName = n } }), width: 180)
+                Pick(name: "Tamanhos salvos", items: [("", presets.list.isEmpty ? "Nenhum salvo ainda" : "Novo tamanho")] + presets.list.map { ($0.name, $0.name) }, value: Binding(get: { saved }, set: { n in saved = n; if let s = presets.list.first(where: { $0.name == n }) { c = s; presetName = n } }), width: 298)
+                Button("Apagar") { presets.remove(saved); saved = ""; presetName = "" }.buttonStyle(PlainButton(width: 110)).disabled(saved.isEmpty)
+            }
+            HStack(spacing: 8) {
                 Field(hint: "Nome para salvar", text: $presetName)
-                Button("Salvar") { var s = c; s.name = presetName.trimmingCharacters(in: .whitespaces); presets.put(s); saved = s.name }.buttonStyle(PlainButton()).disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Apagar") { presets.remove(saved); saved = ""; presetName = "" }.buttonStyle(PlainButton()).disabled(saved.isEmpty)
+                Button("Salvar") { var s = c; s.name = presetName.trimmingCharacters(in: .whitespaces); presets.put(s); saved = s.name }.buttonStyle(PlainButton(width: 110)).disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            HStack(alignment: .top, spacing: 34) {
-                VStack(alignment: .leading, spacing: 10) {
+            Rectangle().fill(Mira.line).frame(height: 1).padding(.vertical, 3)
+            HStack(alignment: .top, spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
                     SectionLabel("Lâmina aberta"); f("Largura", c.widthCM) { c.widthCM = $0 }; f("Altura", c.heightCM) { c.heightCM = $0 }
-                    HStack { Text("Resolução").font(.ui(12)).foregroundStyle(Mira.mute); Spacer(); NumField(name: "Resolução", value: Double(c.dpi), unit: "ppp", digits: 0, width: 96) { c.dpi = CGFloat(min(600, max(72, $0))) } }
-                    HStack { Text("Unidade").font(.ui(12)).foregroundStyle(Mira.mute); Spacer(); Pick(name: "Unidade", items: Unit.allCases.map { ($0, $0.title) }, value: Binding(get: { c.units }, set: { c.units = $0 }), width: 126) }
+                    HStack { Text("Resolução").font(.ui(12)).foregroundStyle(Mira.mute); Spacer(); NumField(name: "Resolução", value: Double(c.dpi), unit: "ppp", digits: 0, width: 108) { c.dpi = CGFloat(min(600, max(72, $0))) } }
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel("Margens"); f("Corte da gráfica", c.trimCM) { c.trimCM = $0 }; f("Segurança", c.safeCM) { c.safeCM = $0 }
-                    Check(name: "Fotos podem atravessar a dobra", on: $c.allowCross).padding(.top, 6)
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionLabel("Margens"); f("Corte", c.trimCM) { c.trimCM = $0 }; f("Segurança", c.safeCM) { c.safeCM = $0 }
+                    HStack { Text("Unidade").font(.ui(12)).foregroundStyle(Mira.mute); Spacer(); Pick(name: "Unidade", items: Unit.allCases.map { ($0, $0.title) }, value: Binding(get: { c.units }, set: { c.units = $0 }), width: 108) }
                 }
             }
+            Check(name: "Uma foto pode atravessar a dobra", on: $c.allowCross).padding(.top, 2)
         }
     }
 
@@ -125,20 +129,20 @@ struct NewDialog: View {
     private static let gaps: [(Double, String)] = [(0, "Nenhum"), (4, "Extrafino"), (8, "Fino"), (16, "Médio"), (28, "Grosso")]
     private func choice(_ title: String, _ l: [(Double, String)], _ v: Binding<Double>) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.ui(12)).foregroundStyle(Mira.mute).frame(width: 150, alignment: .leading)
-            Pick(name: title, items: l + (l.contains { $0.0 == v.wrappedValue } ? [] : [(v.wrappedValue, "Personalizado")]), value: v, width: 140)
-            NumField(name: title + " em pontos", value: v.wrappedValue, unit: "pt", digits: 1, width: 74) { v.wrappedValue = min(60, max(0, $0)) }
+            Text(title).font(.ui(12)).foregroundStyle(Mira.mute).frame(width: 138, alignment: .leading)
+            Pick(name: title, items: l + (l.contains { $0.0 == v.wrappedValue } ? [] : [(v.wrappedValue, "Personalizado")]), value: v, width: 128)
+            NumField(name: title + " em pontos", value: v.wrappedValue, unit: "pt", digits: 1, width: 70) { v.wrappedValue = min(60, max(0, $0)) }
         }
     }
     private var second: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
             HStack { SectionLabel("Biblioteca de modelos"); Spacer(); Pick(name: "Filtro de modelos", items: LayoutFilter.allCases.map { ($0, $0.title) }, value: $filter, width: 210) }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(92), spacing: 22), count: 5), alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(72), spacing: 14), count: 5), alignment: .leading, spacing: 14) {
                 ForEach(Array(SampleLayout.all.enumerated()), id: \.offset) { _, r in SampleLayout(rects: r, ok: r.allSatisfy { filter.allows($0.width / $0.height) }) }
             }.animation(Motion.open, value: filter)
             Rectangle().fill(Mira.line).frame(height: 1)
             SectionLabel("Aparência")
-            HStack(spacing: 8) { Text("Cor de fundo").font(.ui(12)).foregroundStyle(Mira.mute).frame(width: 150, alignment: .leading); ColorDot(name: "Cor de fundo", hex: bg) { bg = $0 } }
+            HStack(spacing: 8) { Text("Cor de fundo").font(.ui(12)).foregroundStyle(Mira.mute).frame(width: 138, alignment: .leading); ColorDot(name: "Cor de fundo", hex: bg) { bg = $0 } }
             HStack(spacing: 8) { choice("Borda em volta das fotos", Self.borders, $border); ColorDot(name: "Cor da borda", hex: borderHex) { borderHex = $0 }.disabled(border == 0).opacity(border == 0 ? 0.25 : 1) }
             choice("Espaço entre as fotos", Self.gaps, $gap)
         }
@@ -153,7 +157,7 @@ struct NewDialog: View {
         let base = Files.safeName(clean), root = URL(fileURLWithPath: Prefs.shared.folder, isDirectory: true)
         var dir = root.appendingPathComponent(base, isDirectory: true), n = 2
         while FileManager.default.fileExists(atPath: dir.path) { dir = root.appendingPathComponent("\(base) \(n)", isDirectory: true); n += 1 }
-        let u = dir.appendingPathComponent(dir.lastPathComponent + ".lamina")
+        let u = dir.appendingPathComponent(dir.lastPathComponent + ".acp")
         do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); try Project(name: clean, spec: s).save(u); AppModel.shared.open(u) }
         catch { AppModel.shared.problem = "Não foi possível criar o projeto em \(shortPath(root.path))." }
     }
@@ -183,10 +187,10 @@ struct AssemblyDialog: View {
                 Seg(items: [(false, "Fotos sem usar"), (true, "Refazer o álbum inteiro")], value: $all).disabled(e.spreads.isEmpty).opacity(e.spreads.isEmpty ? 0.4 : 1)
                 Check(name: "Separar por momentos", on: $byMoment); Spacer()
             }
-            if let v = progress {
+            ZStack { if let v = progress {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Olhando as fotos para separar os momentos").font(.ui(12)).foregroundStyle(Mira.t2)
-                    GeometryReader { g in ZStack(alignment: .leading) { Rectangle().fill(Mira.line2); Rectangle().fill(Mira.t1).frame(width: g.size.width * v) } }.frame(height: 3)
+                    GeometryReader { g in ZStack(alignment: .leading) { Rectangle().fill(Mira.line2); Rectangle().fill(Mira.t1).frame(width: g.size.width * v).animation(Motion.move, value: v) } }.frame(height: 3)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if parts.isEmpty {
                 Text("Todas as fotos já estão no álbum. Escolha “Refazer o álbum inteiro” para montar de novo.").font(.ui(13)).foregroundStyle(Mira.t2).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -201,8 +205,8 @@ struct AssemblyDialog: View {
                         Slide(value: Binding(get: { total }, set: { total = $0; counts = Moments.share(parts, total: Int($0.rounded())) }), range: Double(max(parts.count, photos / 12 + 1))...Double(max(parts.count + 1, photos / 2 + 1)), name: "Total de lâminas")
                         Text("Mais lâminas").font(.ui(11)).foregroundStyle(Mira.dim)
                     }.padding(.top, 14)
-                }.frame(maxHeight: .infinity, alignment: .top)
-            }
+                }.frame(maxHeight: .infinity, alignment: .top).transition(.opacity)
+            } }
         } footer: {
             Text(e.sort == .nome ? "Segue a ordem dos nomes dos arquivos" : "Segue a hora das fotos").font(.ui(11)).foregroundStyle(Mira.dim); Spacer()
             Button("Cancelar") { AppModel.shared.hide() }.buttonStyle(PlainButton(width: Size.second))
@@ -304,4 +308,56 @@ struct ExportDialog: View {
     }
     /// O lugar do aviso fica reservado, com ou sem aviso.
     private func note(_ s: String?) -> some View { HStack(spacing: 8) { Image(systemName: "exclamationmark.triangle").font(.system(size: 11)); Text(s ?? " ").lineLimit(1).truncationMode(.tail) }.font(.ui(12)).foregroundStyle(Mira.t2).frame(height: 16).opacity(s == nil ? 0 : 1).help(s ?? "") }
+}
+
+// MARK: Versões e limpar
+
+struct VersionsDialog: View {
+    var e: Editor
+    @State private var list: [Backups.Version]?
+    @State private var pick: String?
+    var body: some View {
+        DialogShell(title: "Versões anteriores", close: AppModel.shared.hide) {
+            Text("O app guarda a montagem de tempos em tempos, as 20 mais novas. As fotos não são copiadas.").font(.ui(12)).foregroundStyle(Mira.mute)
+            ZStack {
+                if let l = list {
+                    if l.isEmpty { Text("Ainda não há versões guardadas deste projeto.").font(.ui(13)).foregroundStyle(Mira.t2) }
+                    else { ScrollView { VStack(spacing: 0) { ForEach(l) { row($0) } } }.scrollIndicators(.never) }
+                } else { Text("Abrindo as versões…").font(.ui(12)).foregroundStyle(Mira.dim) }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } footer: {
+            Text("O estado de agora também fica guardado").font(.ui(11)).foregroundStyle(Mira.dim); Spacer()
+            Button("Cancelar") { AppModel.shared.hide() }.buttonStyle(PlainButton(width: Size.second))
+            Button("Voltar para esta") { if let v = list?.first(where: { $0.id == pick }) { AppModel.shared.hide(); e.goBack(to: v.project) } }.buttonStyle(MainButton()).disabled(pick == nil)
+        }.task { let u = e.url, l = await Task.detached { Backups.versions(u) }.value; withAnimation(Motion.open) { list = l } }
+    }
+    private func row(_ v: Backups.Version) -> some View {
+        let on = pick == v.id, n = v.project.spreads.count, used = Set(v.project.spreads.flatMap { $0.items.map(\.photoID) }).count
+        return Button { withAnimation(Motion.dim) { pick = v.id } } label: {
+            HStack {
+                Text(v.date.formatted(.dateTime.day().month(.wide).hour().minute().locale(Locale(identifier: "pt_BR")))).font(.ui(13, .medium)).foregroundStyle(Mira.t1); Spacer()
+                Text(n == 0 ? "vazio" : "\(n) \(n == 1 ? "lâmina" : "lâminas")").font(.mono(11.5)).foregroundStyle(Mira.t2).frame(width: 110, alignment: .trailing)
+                Text("\(num(used)) \(used == 1 ? "foto" : "fotos")").font(.mono(11.5)).foregroundStyle(Mira.mute).frame(width: 100, alignment: .trailing)
+            }.padding(.horizontal, 12).frame(height: 42).background(RoundedRectangle(cornerRadius: 6).fill(on ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Mira.t1 : .clear)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Confirmação de limpar tudo. O botão cheio é o que não faz nada.
+struct ClearDialog: View {
+    var e: Editor
+    var body: some View {
+        let n = e.spreads.count
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Limpar o álbum inteiro?").font(.ui(15, .semibold)).foregroundStyle(Mira.t1)
+                Text("\(n == 1 ? "A lâmina sai" : "As \(n) lâminas saem") do álbum, com a montagem, as frases e os textos. As \(num(e.shots.count)) fotos continuam na galeria.\n\nPara voltar atrás, use ⌘Z ou Versões anteriores, no menu Arquivo.").font(.ui(12.5)).foregroundStyle(Mira.t2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            Rectangle().fill(Mira.line).frame(height: 1)
+            HStack(spacing: 8) {
+                Button("Limpar \(n) \(n == 1 ? "lâmina" : "lâminas")") { AppModel.shared.hide(); e.clearAlbum() }.buttonStyle(PlainButton(width: 194))
+                Button("Cancelar") { AppModel.shared.hide() }.buttonStyle(MainButton(width: 194)).keyboardShortcut(.defaultAction)
+            }.padding(.horizontal, 22).frame(height: 54).background(Mira.panel)
+        }.frame(width: 440).background(Mira.bg).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.line2)).shadow(color: .black.opacity(Mira.isLight ? 0.28 : 0.7), radius: 50, y: 30)
+    }
 }

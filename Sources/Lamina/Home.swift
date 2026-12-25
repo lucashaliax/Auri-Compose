@@ -2,7 +2,7 @@ import SwiftUI
 import LaminaCore
 
 struct Brand: View {
-    var body: some View { HStack(spacing: 5) { Text("LÂMINA").font(.ui(13, .semibold)).tracking(4.4).foregroundStyle(Mira.t1); Dot() }.accessibilityElement(children: .combine) }
+    var body: some View { HStack(spacing: 5) { Text("AURI COMPOSE").font(.ui(13, .semibold)).tracking(4.4).foregroundStyle(Mira.t1); Dot() }.accessibilityElement(children: .combine) }
 }
 
 struct HomeView: View {
@@ -18,7 +18,7 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 Brand().padding(.leading, 74); Spacer()
                 Pick(name: "Tema", items: Theme.allCases.map { ($0, $0.title) }, value: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 }), width: 96)
-            }.padding(.horizontal, 14).frame(height: 45).background { Mira.panel.titleBar() }
+            }.padding(.leading, 0).padding(.trailing, 14).frame(height: 45).background { Mira.panel.titleBar() }
             Knurl().background(Mira.panel)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
@@ -30,21 +30,23 @@ struct HomeView: View {
                         Seg(items: [(false, "Recentes"), (true, "Nome")], value: $byName)
                     }
                     Button("Abrir") { AppModel.shared.pickProject() }.buttonStyle(PlainButton(width: Size.second))
-                    Button { AppModel.shared.show(.novo) } label: { HStack(spacing: 7) { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)); Text("Novo álbum") } }.buttonStyle(MainButton(width: 124))
+                    Button { AppModel.shared.show(.novo) } label: { HStack(spacing: 7) { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)); Text("Novo álbum") } }.buttonStyle(MainButton(width: Size.main))
                 }.padding(.top, 34).padding(.bottom, 22)
                 if r.list.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Nenhum álbum ainda. Crie o primeiro e arraste as fotos para dentro.").font(.ui(13)).foregroundStyle(Mira.mute)
-                        Button("Criar álbum") { AppModel.shared.show(.novo) }.buttonStyle(PlainButton(width: 124))
+                        Button("Criar álbum") { AppModel.shared.show(.novo) }.buttonStyle(PlainButton(width: Size.second))
                     }.padding(.top, 30)
                     Spacer()
                 } else {
-                    HStack { SectionLabel("Projeto"); Spacer(); SectionLabel("Fotos").frame(width: 110, alignment: .trailing); SectionLabel("Lâminas").frame(width: 100, alignment: .trailing); SectionLabel("Situação").frame(width: 170, alignment: .leading).padding(.leading, 40) }.padding(.horizontal, 16).padding(.bottom, 10)
+                    HStack(spacing: 0) { SectionLabel("Projeto"); Spacer(); SectionLabel("Fotos").frame(width: 110, alignment: .trailing); SectionLabel("Lâminas").frame(width: 100, alignment: .trailing); SectionLabel("Situação").frame(width: 170, alignment: .leading).padding(.leading, 40) }.padding(.horizontal, 16).padding(.bottom, 10)
                     Rectangle().fill(Mira.line).frame(height: 1)
                     ScrollView { LazyVStack(spacing: 0) { ForEach(list) { RecentRow(p: $0) } } }.scrollIndicators(.automatic)
                 }
             }.padding(.horizontal, 48)
         }.background(Mira.bg)
+            // A busca só recebe o cursor quando a pessoa clica nela.
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if AppModel.shared.dialog == nil { Delegate.window?.makeFirstResponder(nil) } } }
     }
 }
 

@@ -134,7 +134,7 @@ public enum Exporter {
     static func pdfInfo(_ title: String, x: Bool) -> CFDictionary {
         guard x, let icc = try? Data(contentsOf: URL(fileURLWithPath: "/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc")), let cs = CGColorSpace(iccData: icc as CFData) else { return [kCGPDFContextTitle: title] as CFDictionary }
         let intent: [CFString: Any] = [kCGPDFXOutputIntentSubtype: "GTS_PDFX", kCGPDFXOutputConditionIdentifier: "Custom", kCGPDFXOutputCondition: "CMYK", kCGPDFXInfo: "Generic CMYK", kCGPDFXDestinationOutputProfile: cs]
-        return [kCGPDFContextTitle: title, kCGPDFContextCreator: "Lâmina", kCGPDFContextOutputIntent: intent] as CFDictionary
+        return [kCGPDFContextTitle: title, kCGPDFContextCreator: "Auri Compose", kCGPDFContextOutputIntent: intent] as CFDictionary
     }
     static func pageBoxes(_ b: CGRect, trim: CGFloat) -> CFDictionary {
         func box(_ r: CGRect) -> CFData { var q = r; return Data(bytes: &q, count: MemoryLayout<CGRect>.size) as CFData }

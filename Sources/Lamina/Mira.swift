@@ -67,11 +67,18 @@ enum Motion {
         1
         #endif
     }()
-    static var move: Animation? { reduce ? nil : .easeInOut(duration: 0.20) }
-    static var dim: Animation? { reduce ? nil : .easeOut(duration: 0.12) }
-    static var open: Animation? { reduce ? nil : .easeOut(duration: 0.16) }
-    static var close: Animation? { reduce ? nil : .easeIn(duration: 0.11) }
-    static var hover: Animation? { reduce ? nil : .easeOut(duration: 0.10) }
+    /// A curva do app: arranca logo e assenta devagar, sem quicar. Tudo usa ela, e só o tempo muda.
+    private static func soft(_ t: Double) -> Animation? { reduce ? nil : .timingCurve(0.25, 0.8, 0.25, 1, duration: t * slow) }
+    /// Fotos trocando de layout e sendo arrastadas: rápido, porque acontece o tempo todo.
+    static var move: Animation? { soft(0.26) }
+    static var dim: Animation? { soft(0.18) }
+    static var hover: Animation? { soft(0.16) }
+    /// Menus, janelas, abas e seções.
+    static var open: Animation? { soft(0.30) }
+    static var close: Animation? { soft(0.20) }
+    /// Painéis que entram e saem, e a troca entre Montar, edição e Ver.
+    static var panel: Animation? { soft(0.38) }
+    static var screen: Animation? { soft(0.42) }
 }
 
 func num(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "pt_BR"))) }
@@ -101,21 +108,21 @@ struct Dot: View { var body: some View { Circle().fill(Mira.red).frame(width: 7,
 enum Size {
     static let control: CGFloat = 28
     /// Botões do rodapé das janelas.
-    static let second: CGFloat = 100, main: CGFloat = 168
-    /// Toda janela de diálogo tem o mesmo tamanho.
-    static let dialog = CGSize(width: 640, height: 392)
+    static let second: CGFloat = 132, main: CGFloat = 132
+    /// Tamanho das janelas de diálogo. A de novo projeto é mais enxuta. Nenhuma muda enquanto está aberta.
+    static let dialog = CGSize(width: 640, height: 392), slim = CGSize(width: 460, height: 366)
 }
 
 struct PlainButton: ButtonStyle {
-    var on = false, width: CGFloat?
+    var on = false, width: CGFloat?, fill = false
     @State private var over = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.ui(12, .medium)).foregroundStyle(enabled ? Mira.t1 : Mira.faint).lineLimit(1)
-            .padding(.horizontal, width == nil ? 11 : 0).frame(width: width, height: Size.control)
+            .padding(.horizontal, width == nil && !fill ? 11 : 0).frame(width: width, height: Size.control).frame(maxWidth: fill ? .infinity : nil)
             .background(RoundedRectangle(cornerRadius: 6).fill(on || (over && enabled) || c.isPressed ? Mira.raised2 : .clear))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Mira.t1 : Mira.line2, lineWidth: 1))
-            .contentShape(Rectangle()).onHover { over = $0 }.animation(Motion.hover, value: over)
+            .scaleEffect(c.isPressed ? 0.97 : 1).contentShape(Rectangle()).onHover { over = $0 }.animation(Motion.hover, value: over).animation(Motion.hover, value: c.isPressed).animation(Motion.dim, value: enabled)
     }
 }
 
@@ -124,16 +131,17 @@ struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.ui(12, .semibold)).foregroundStyle(Mira.ink).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 8).frame(width: width, height: Size.control)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Mira.t1.opacity(enabled ? (c.isPressed ? 0.85 : 1) : 0.35))).contentShape(Rectangle())
+            .background(RoundedRectangle(cornerRadius: 6).fill(Mira.t1.opacity(enabled ? (c.isPressed ? 0.85 : 1) : 0.35))).scaleEffect(c.isPressed ? 0.97 : 1).contentShape(Rectangle()).animation(Motion.hover, value: c.isPressed).animation(Motion.dim, value: enabled)
     }
 }
 
 /// Põe tudo lado a lado com a mesma largura: a do texto mais comprido.
 struct EqualRow: Layout {
+    var fill = false
     private func cell(_ s: Subviews) -> CGSize { s.map { $0.sizeThatFits(.unspecified) }.reduce(.zero) { CGSize(width: max($0.width, $1.width.rounded(.up)), height: max($0.height, $1.height)) } }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { let c = cell(subviews); return CGSize(width: c.width * CGFloat(subviews.count), height: c.height) }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { let c = cell(subviews); return CGSize(width: fill ? proposal.width ?? c.width * CGFloat(subviews.count) : c.width * CGFloat(subviews.count), height: c.height) }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let c = cell(subviews)
+        var c = cell(subviews); if fill { c.width = b.width / CGFloat(max(1, subviews.count)) }
         for (i, v) in subviews.enumerated() { v.place(at: CGPoint(x: b.minX + CGFloat(i) * c.width, y: b.minY), proposal: ProposedViewSize(c)) }
     }
 }
@@ -158,9 +166,11 @@ struct IconButton: View {
 struct Seg<T: Hashable>: View {
     var items: [(T, String)]
     @Binding var value: T
+    /// Ocupa toda a largura, em partes iguais.
+    var fill = false
     @Namespace private var ns
     var body: some View {
-        EqualRow {
+        EqualRow(fill: fill) {
             ForEach(items, id: \.0) { v, s in
                 Button { withAnimation(Motion.open) { value = v } } label: {
                     Text(s).font(.ui(12, .medium)).lineLimit(1).foregroundStyle(value == v ? Mira.t1 : Mira.mute).padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: Size.control - 6)
@@ -168,7 +178,7 @@ struct Seg<T: Hashable>: View {
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(value == v ? .isSelected : []).measured("aba " + s)
             }
-        }.padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Mira.segTrack)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).fixedSize()
+        }.padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Mira.segTrack)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).fixedSize(horizontal: !fill, vertical: true)
     }
 }
 
@@ -182,7 +192,7 @@ struct Check: View {
                     .overlay { if on { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Mira.ink) } }.frame(width: 14, height: 14)
                 Text(name).font(.ui(12)).foregroundStyle(Mira.t1)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityValue(on ? "ligado" : "desligado")
+        }.buttonStyle(.plain).animation(Motion.dim, value: on).accessibilityValue(on ? "ligado" : "desligado")
     }
 }
 
@@ -190,12 +200,14 @@ struct Field: View {
     var hint: String
     @Binding var text: String
     var mono = false, icon: String?
+    /// Já abre com o cursor aqui.
+    var auto = false
     @FocusState private var focus: Bool
     var body: some View {
         HStack(spacing: 7) {
             if let icon { Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Mira.dim) }
             TextField("", text: $text, prompt: Text(hint).foregroundStyle(Mira.dim)).textFieldStyle(.plain).font(mono ? .mono(12) : .ui(12)).foregroundStyle(Mira.t1).focused($focus)
-        }.padding(.horizontal, 9).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focus ? Mira.t1 : Mira.line2))
+        }.padding(.horizontal, 9).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focus ? Mira.t1 : Mira.line2)).onAppear { if auto { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = true } } }
     }
 }
 
@@ -211,7 +223,7 @@ struct NumField: View {
         HStack(spacing: 4) {
             TextField("", text: $s).textFieldStyle(.plain).font(.mono(11.5)).foregroundStyle(Mira.t1).focused($focus).onSubmit(commit).accessibilityLabel(name)
             if !unit.isEmpty { Text(unit).font(.mono(10)).foregroundStyle(Mira.dim) }
-        }.padding(.horizontal, 7).frame(width: width, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focus ? Mira.t1 : Mira.line2))
+        }.padding(.horizontal, 9).frame(width: width > 0 ? width : nil, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focus ? Mira.t1 : Mira.line2))
             .onAppear { s = show }.onChange(of: value) { if !focus { s = show } }.onChange(of: focus) { if !focus { commit() } }
     }
 }
@@ -239,11 +251,28 @@ struct Slide: View {
     }
 }
 
+/// Quadradinho de cor do app. Clicar abre a paleta do macOS.
 struct ColorDot: View {
     var name: String, hex: Int, set: (Int) -> Void
+    @State private var over = false
     var body: some View {
-        ColorPicker("", selection: Binding(get: { Color(hex: hex) }, set: { set($0.hexValue) }), supportsOpacity: false).labelsHidden().accessibilityLabel(name)
+        Button { Palette.shared.open(hex, set) } label: {
+            RoundedRectangle(cornerRadius: 4).fill(Color(hex: hex)).padding(3).frame(width: 44, height: 24)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(over ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over).accessibilityLabel(name)
     }
+}
+
+@MainActor final class Palette: NSObject {
+    static let shared = Palette()
+    private var set: ((Int) -> Void)?
+    func open(_ hex: Int, _ f: @escaping (Int) -> Void) {
+        let p = NSColorPanel.shared
+        set = nil; p.showsAlpha = false; p.isContinuous = true; p.color = NSColor(Color(hex: hex)); p.setTarget(self); p.setAction(#selector(changed)); set = f; p.makeKeyAndOrderFront(nil)
+    }
+    /// Ao trocar de álbum ou de janela, a paleta não pode continuar mexendo no que ficou para trás.
+    func close() { set = nil; if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) } }
+    @objc private func changed(_ p: NSColorPanel) { set?(Color(nsColor: p.color).hexValue) }
 }
 
 /// Menu suspenso no estilo do app, com a seta e o valor atual.
@@ -258,7 +287,7 @@ struct Pick<T: Hashable>: View {
         let open = pops.pop?.owner == name && pops.pop?.spot == spot
         Button { Pops.shared.pick(items.map { v, s in PopItem(s, on: v == value) { value = v } }, under: spot, owner: name) } label: {
             HStack { Text(items.first { $0.0 == value }?.1 ?? name).font(.ui(12, .medium)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 4); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0)) }
-                .padding(.horizontal, 10).frame(width: width, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(open || over ? Mira.raised2 : Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
+                .padding(.horizontal, 12).frame(width: width, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(open || over ? Mira.raised2 : Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { spot = $0 }
             .accessibilityLabel(name).accessibilityValue(items.first { $0.0 == value }?.1 ?? "")
@@ -266,18 +295,18 @@ struct Pick<T: Hashable>: View {
 }
 
 struct DialogShell<C: View, F: View>: View {
-    var title: String, close: () -> Void
+    var title: String, size = Size.dialog, close: () -> Void
     @ViewBuilder var content: C
     @ViewBuilder var footer: F
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) { Text(title).font(.ui(14, .semibold)).foregroundStyle(Mira.t1); Spacer(); IconButton(icon: "xmark", name: "Fechar", key: "Esc", framed: false, action: close) }
-                .padding(.horizontal, 18).frame(height: 45).background(Mira.panel)
+                .padding(.leading, 22).padding(.trailing, 13).frame(height: 45).background(Mira.panel)
             Knurl().background(Mira.panel)
-            VStack(alignment: .leading, spacing: 16) { content }.frame(width: Size.dialog.width - 44, height: Size.dialog.height, alignment: .topLeading).clipped().padding(22)
+            VStack(alignment: .leading, spacing: 16) { content }.frame(width: size.width - 44, height: size.height, alignment: .topLeading).clipped().padding(22)
             Rectangle().fill(Mira.line).frame(height: 1)
-            HStack(spacing: 8) { footer }.padding(.horizontal, 18).frame(height: 54).background(Mira.panel)
-        }.frame(width: Size.dialog.width).measured("janela de diálogo").background(Mira.bg).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.line2))
+            HStack(spacing: 8) { footer }.padding(.horizontal, 22).frame(height: 54).background(Mira.panel)
+        }.frame(width: size.width).measured("janela \(title.prefix(8))").background(Mira.bg).clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.line2))
             .shadow(color: .black.opacity(Mira.isLight ? 0.28 : 0.7), radius: 50, y: 30)
     }
 }

@@ -149,10 +149,12 @@ struct Browser: View {
             HStack(spacing: 8) {
                 HStack(spacing: 0) { mode(.fotos, "photo", "Fotos"); mode(.frases, "text.quote", "Frases e floreios") }.padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Mira.segTrack)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
                 Rectangle().fill(Mira.line2).frame(width: 1, height: 18)
-                if e.tab == .fotos { photoTools } else { phraseTools }
+                ZStack {
+                    if e.tab == .fotos { HStack(spacing: 8) { photoTools }.transition(.opacity) } else { HStack(spacing: 8) { phraseTools }.transition(.opacity) }
+                }
             }.padding(.horizontal, 12).frame(height: 42).background(Mira.panel)
             Rectangle().fill(Mira.line).frame(height: 1)
-            if e.tab == .fotos { photos } else { PhraseShelf(e: e) }
+            ZStack { if e.tab == .fotos { photos.transition(.opacity) } else { PhraseShelf(e: e).transition(.opacity) } }.frame(maxHeight: .infinity)
         }.background(Mira.bg)
             .overlay { if drag.target == .out { Rectangle().strokeBorder(Mira.red, lineWidth: 2).allowsHitTesting(false) } }
     }
@@ -344,15 +346,18 @@ struct BrowserCell: View {
 struct Fold<C: View>: View {
     var title: String
     @ViewBuilder var content: C
-    @AppStorage private var open: Bool
-    init(_ t: String, @ViewBuilder content: () -> C) { title = t; self.content = content(); _open = AppStorage(wrappedValue: true, "secao." + t) }
+    @State private var open: Bool
+    init(_ t: String, @ViewBuilder content: () -> C) { title = t; self.content = content(); _open = State(initialValue: UserDefaults.standard.object(forKey: "secao." + t) as? Bool ?? true) }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Motion.open) { open.toggle() } } label: {
+            Button { withAnimation(Motion.panel) { open.toggle() }; UserDefaults.standard.set(open, forKey: "secao." + title) } label: {
                 HStack { SectionLabel(title); Spacer(); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.dim).rotationEffect(.degrees(open ? 180 : 0)) }.padding(.horizontal, 16).frame(height: 38).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(open ? "aberta" : "fechada")
-            if open { VStack(alignment: .leading, spacing: 11) { content }.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
-        }.frame(maxWidth: .infinity, alignment: .leading).clipped().overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
+            }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(open ? "aberta" : "fechada").zIndex(1)
+            // O conteúdo desliza de trás do título, e a altura acompanha: nada aparece de repente.
+            VStack(alignment: .leading, spacing: 11) { content }.padding(.horizontal, 16).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true).offset(y: open ? 0 : -14).opacity(open ? 1 : 0)
+                .frame(height: open ? nil : 0, alignment: .top).clipped().allowsHitTesting(open).accessibilityHidden(!open)
+        }.frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
     }
 }
 
@@ -361,7 +366,8 @@ struct Inspector: View {
     var width: CGFloat
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // Trocar de assunto (álbum, foto, frase, texto) passa de um para o outro; trocar de foto não pisca.
+            ZStack(alignment: .top) { VStack(alignment: .leading, spacing: 0) {
                 if let t = e.textSelection.flatMap({ id in e.current?.texts.first { $0.id == id } }), e.mode == .editar { TextPanel(e: e, t: t) }
                 else if let it = e.selectedItem, let p = e.photoMap[it.photoID] {
                     if let f = p.phrase { head(p.name, ""); if e.tab != .frases || !e.showBrowser || e.libraryOpen { Fold("Frase") { PhraseEditor(e: e, id: p.id, f: f, w: width - 32) } }; if e.mode != .editar, let c = e.current { Fold("Lâmina \(e.active + 1)") { SpreadPanel(e: e, s: c) } }; if e.mode == .editar { Fold("Posição, em cm") { RectFields(e: e, id: it.id, r: it.rect) } } }
@@ -369,8 +375,13 @@ struct Inspector: View {
                 } else if e.tab == .fotos, e.picked.count == 1, let p = e.picked.first.flatMap({ e.photoMap[$0] }) {
                     head(p.name, ""); Fold("Design") { PhotoImage(path: p.path, tier: .preview).aspectRatio(p.aspect, contentMode: .fit).frame(maxHeight: width * 1.1).frame(maxWidth: .infinity) }; ImageInfo(e: e, p: p, it: nil)
                 } else { AlbumPanel(e: e, w: width - 32) }
-            }
+            }.id(subject).transition(.opacity) }.animation(Motion.open, value: subject)
         }.scrollIndicators(.never).frame(width: width).clipped().background(Mira.rail)
+    }
+    private var subject: String {
+        if e.mode == .editar, let t = e.textSelection, e.current?.texts.contains(where: { $0.id == t }) == true { return "texto" }
+        if let i = e.selectedItem, let p = e.photoMap[i.photoID] { return p.phrase == nil ? "foto" : "frase" }
+        return e.tab == .fotos && e.picked.count == 1 ? "galeria" : "album"
     }
     private func head(_ a: String, _ b: String) -> some View { Text(a).font(.ui(14, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.middle).padding(.horizontal, 16).frame(height: 44).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) } }
 }
@@ -381,8 +392,8 @@ struct Knob: View {
         HStack(spacing: 8) {
             Text(name).font(.ui(11.5)).foregroundStyle(Mira.mute).frame(width: 56, alignment: .leading)
             Slide(value: Binding(get: { value }, set: { set($0) }), range: range, name: name, reset: reset, ended: ended)
-            Text(text).font(.mono(11)).foregroundStyle(Mira.t2).lineLimit(1).frame(width: 46, alignment: .trailing)
             Button { set(reset); ended() } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 9.5)).foregroundStyle(abs(value - reset) > 1e-4 ? Mira.mute : .clear).frame(width: 14, height: 18).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(abs(value - reset) <= 1e-4).accessibilityLabel("Voltar \(name) ao padrão")
+            Text(text).font(.mono(11)).foregroundStyle(Mira.t2).lineLimit(1).frame(width: 46, alignment: .trailing)
         }
     }
 }
@@ -414,7 +425,7 @@ struct PhotoPanel: View {
                 Knob(name: "Raio", value: it.radiusPt ?? 0, range: 0...120, text: "\(dec(it.radiusPt ?? 0, 0)) pt", reset: 0, set: { v in e.updateItem(it.id, key: "raio") { $0.radiusPt = v < 1 ? nil : v.rounded() } }, ended: e.endGesture)
                 HStack { Text("Cor da borda").font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer(); ColorDot(name: "Cor da borda", hex: it.borderHex) { h in e.updateItem(it.id, key: "corb") { $0.borderHex = h } } }.dim(it.borderPt == 0)
             }
-            Button("Enquadrar no assunto") { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } }.buttonStyle(PlainButton()).disabled(it.crop == Crop()).help("Mostra o assunto inteiro e respeita a regra dos terços da foto original")
+            Button("Enquadrar no assunto") { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } }.buttonStyle(PlainButton(fill: true)).disabled(it.crop == Crop()).help("Mostra o assunto inteiro e respeita a regra dos terços da foto original")
         }
         Fold("Ajustes de tonalidade") {
             VStack(spacing: 6) {
@@ -432,7 +443,7 @@ struct RectFields: View {
     var body: some View {
         let k = Double(e.spec.heightCM)
         func f(_ n: String, _ v: CGFloat, _ g: @escaping (inout CGRect, CGFloat) -> Void) -> some View {
-            HStack(spacing: 6) { Text(n).font(.mono(11)).foregroundStyle(Mira.dim).frame(width: 10); NumField(name: n, value: (Double(v) * k * 100).rounded() / 100, width: 88) { x in var q = r; g(&q, CGFloat(x / k)); if q.width > 0.01, q.height > 0.01 { e.setRects([id: q], key: "campo" + n); e.endGesture() } } }
+            HStack(spacing: 6) { Text(n).font(.mono(11)).foregroundStyle(Mira.dim).frame(width: 10); NumField(name: n, value: (Double(v) * k * 100).rounded() / 100, width: 0) { x in var q = r; g(&q, CGFloat(x / k)); if q.width > 0.01, q.height > 0.01 { e.setRects([id: q], key: "campo" + n); e.endGesture() } } }
         }
         return Grid(horizontalSpacing: 14, verticalSpacing: 8) {
             GridRow { f("X", r.minX) { $0.origin.x = $1 }; f("Y", r.minY) { $0.origin.y = $1 } }
@@ -479,7 +490,7 @@ struct AlbumPanel: View {
         if lost > 0 {
             Fold("Fotos não encontradas") {
                 Text("\(num(lost)) fotos mudaram de lugar ou o HD está desconectado.").font(.ui(12)).foregroundStyle(Mira.t2).fixedSize(horizontal: false, vertical: true)
-                Button("Localizar pasta") { if let u = pickFolder("Procurar aqui") { e.relink(u) } }.buttonStyle(PlainButton())
+                Button("Localizar pasta") { if let u = pickFolder("Procurar aqui") { e.relink(u) } }.buttonStyle(PlainButton(fill: true))
             }
         }
         Fold("Informação do álbum") {
@@ -535,7 +546,7 @@ struct SpreadPanel: View {
             ColorDot(name: "Cor de fundo", hex: s.backgroundHex ?? e.spec.backgroundHex) { h in e.edit("fundo") { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundHex = h } } } }
         Group {
             Knob(name: "Foto", value: Double(s.backgroundOpacity), range: 0.05...1, text: "\(Int((s.backgroundOpacity * 100).rounded()))%", reset: 1, set: { v in e.edit("bgo", animation: nil) { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundOpacity = CGFloat(v) } } }, ended: e.endGesture)
-            Button("Tirar a foto de fundo") { e.setBackground(nil, e.active) }.buttonStyle(PlainButton(width: 160))
+            Button("Tirar a foto de fundo") { e.setBackground(nil, e.active) }.buttonStyle(PlainButton(fill: true))
         }.dim(s.backgroundPhoto == nil)
     }
 }
@@ -549,7 +560,7 @@ struct TextPanel: View {
             Pick(name: "Fonte", items: Self.fonts.map { ($0, $0) }, value: Binding(get: { t.font }, set: { v in e.updateText(t.id) { $0.font = v } }), width: 220)
             Knob(name: "Tamanho", value: Double(t.sizePt), range: 6...160, text: "\(dec(Double(t.sizePt), 0)) pt", reset: 24, set: { v in e.updateText(t.id, key: "tam") { $0.sizePt = CGFloat(v.rounded()) } }, ended: e.endGesture)
             HStack { Seg(items: [(.left, "Esq."), (.center, "Centro"), (.right, "Dir.")], value: Binding(get: { t.align }, set: { v in e.updateText(t.id) { $0.align = v } })); Spacer(); ColorDot(name: "Cor do texto", hex: t.hex) { h in e.updateText(t.id, key: "cort") { $0.hex = h } } }
-            Button("Apagar texto") { e.removeText(t.id) }.buttonStyle(PlainButton())
+            Button("Apagar texto") { e.removeText(t.id) }.buttonStyle(PlainButton(fill: true))
         }
         Fold("Posição, em cm") { RectFields(e: e, id: t.id, r: t.rect) }
     }

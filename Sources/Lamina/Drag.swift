@@ -125,12 +125,12 @@ enum DropTarget: Equatable {
             }
             return q.x < m.x(0) ? .newSpread(0) : nil
         }
-        if g.timeline.contains(p) {
+        if e.showTimeline, g.timeline.contains(p) {
             let t = Geo.TimelineMetrics(e), x = p.x - g.timeline.minX - t.offset(e, g.timeline.width)
             if let s = t.slot(x) { return .timeline(s.0, s.1, s.2) }
             return .newSpread(x < 0 ? 0 : e.spreads.count)
         }
-        if g.browser.contains(p), source == .album { return .out }
+        if e.showBrowser, g.browser.contains(p), source == .album { return .out }
         return nil
     }
 

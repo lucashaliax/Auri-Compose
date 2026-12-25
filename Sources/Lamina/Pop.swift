@@ -27,22 +27,23 @@ struct Pop: Identifiable {
     /// Linha acesa, pelo mouse ou pelas setas.
     var hot: Int?
     @ObservationIgnored var frame = CGRect.zero
-    static let row: CGFloat = 30, rule: CGFloat = 13, pad: CGFloat = 7
+    static let row: CGFloat = 30, rule: CGFloat = 13, pad: CGFloat = 5
 
     static func height(_ l: [PopItem]) -> CGFloat { l.reduce(pad * 2) { $0 + row + ($1.line ? rule : 0) } }
     private static func text(_ s: String) -> CGFloat { ((s as NSString).size(withAttributes: [.font: NSFont(name: "InterTight-Regular", size: 12) ?? .systemFont(ofSize: 12)]).width).rounded(.up) }
 
-    /// Escolha de um valor: o sinal fica à esquerda, com lugar reservado, para nenhum texto pular.
+    /// Escolha de um valor: o texto alinha com o do botão, e o sinal fica sempre à direita.
     func pick(_ l: [PopItem], under r: CGRect, owner: String) {
         let w = l.map { Self.text($0.title) }.max() ?? 0
-        open(Pop(spot: r, owner: owner, kind: .items(l, checks: true), width: min(420, max(r.width, w + 86))))
+        open(Pop(spot: r, owner: owner, kind: .items(l, checks: true), width: min(420, max(r.width, w + 62))))
         hot = l.firstIndex { $0.on }
     }
     /// Menu do botão direito.
-    func menu(_ l: [PopItem], at p: CGPoint) {
+    func menu(_ l: [PopItem], at p: CGPoint) { menu(l, under: CGRect(origin: p, size: .zero), owner: "") }
+    func menu(_ l: [PopItem], under r: CGRect, owner: String) {
         guard !l.isEmpty else { return }
         let w = l.map { Self.text($0.title) + ($0.icon.isEmpty ? 0 : 29) + ($0.key.isEmpty ? 0 : Self.text($0.key) + 30) }.max() ?? 0
-        open(Pop(spot: CGRect(origin: p, size: .zero), owner: "", kind: .items(l, checks: false), width: max(200, w + 62)))
+        open(Pop(spot: r, owner: owner, kind: .items(l, checks: false), width: max(200, w + 62)))
     }
     func filters(_ e: Editor, under r: CGRect) { open(Pop(spot: r, owner: "Filtros", kind: .filters(e), width: 332)) }
 
@@ -125,12 +126,12 @@ struct PopList: View {
     }
     private func label(_ i: PopItem, _ k: Int) -> some View {
         HStack(spacing: checks ? 8 : 12) {
-            if checks { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(i.on ? 1 : 0).frame(width: 16) }
-            else if !i.icon.isEmpty { Image(systemName: i.icon).font(.system(size: 12)).foregroundStyle(Mira.mute).frame(width: 17) }
+            if !i.icon.isEmpty { Image(systemName: i.icon).font(.system(size: 12)).foregroundStyle(Mira.mute).frame(width: 17) }
             Text(i.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if !i.key.isEmpty { Text(i.key).font(.mono(11)).foregroundStyle(Mira.mute) }
-        }.padding(.horizontal, 12).frame(height: Pops.row).contentShape(Rectangle())
+            if checks { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Mira.t1).opacity(i.on ? 1 : 0).frame(width: 12) }
+        }.padding(.horizontal, 7).frame(height: Pops.row).contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 4).fill(Mira.raised2).opacity(s.hot == k ? 1 : 0)).opacity(i.disabled ? 0.45 : 1).animation(Motion.hover, value: s.hot)
     }
 }
@@ -149,7 +150,7 @@ struct FilterMenu: View {
                 HStack(spacing: 5) {
                     ForEach([5, 4, 3, 2, 1, 0], id: \.self) { n in
                         Button { flip(&e.starFilter, n) } label: { HStack(spacing: 3) { Text("\(n)").font(.mono(11)); Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(n == 0 ? Mira.faint : Mira.t1) } }
-                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 48)).help(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? "Sem estrelas" : n == 1 ? "1 estrela" : "\(n) estrelas").accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
+                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 46.5)).help(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? "Sem estrelas" : n == 1 ? "1 estrela" : "\(n) estrelas").accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
                     }
                 }.padding(.horizontal, 7).frame(height: 28)
                 title("Etiquetas")
@@ -160,11 +161,11 @@ struct FilterMenu: View {
                 title("Pastas")
                 if folders.isEmpty { Text("Importe fotos para filtrar por pasta.").font(.ui(12)).foregroundStyle(Mira.dim).padding(.horizontal, 8).frame(height: Pops.row) }
                 ForEach(folders, id: \.0) { f in CheckLine(title: f.0, count: f.1, on: e.folderFilter.contains(f.0)) { flip(&e.folderFilter, f.0) } }
-                Button("Limpar filtros") { e.starFilter = []; e.labelFilter = []; e.folderFilter = [] }.buttonStyle(PlainButton(width: 318)).disabled(e.filterCount == 0).padding(.top, 12)
+                Button("Limpar filtros") { e.starFilter = []; e.labelFilter = []; e.folderFilter = [] }.buttonStyle(PlainButton(width: 304)).disabled(e.filterCount == 0).padding(.horizontal, 7).padding(.top, 12)
             }.padding(.horizontal, 7).padding(.vertical, 14)
         }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
     }
-    private func title(_ t: String) -> some View { SectionLabel(t).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 7).frame(height: 33, alignment: .bottom) }
+    private func title(_ t: String) -> some View { SectionLabel(t).padding(.horizontal, 7).padding(.top, 14).padding(.bottom, 7).frame(height: 33, alignment: .bottom) }
     private func count(_ n: Int) -> String { n == 1 ? "1 foto" : "\(num(n)) fotos" }
     private func flip<T: Hashable>(_ s: inout Set<T>, _ v: T) { if s.remove(v) == nil { s.insert(v) } }
 }
@@ -175,10 +176,10 @@ struct CheckLine: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 3).fill(on ? Mira.t1 : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Mira.dim, lineWidth: on ? 0 : 1)).overlay { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Mira.ink).opacity(on ? 1 : 0) }.frame(width: 14, height: 14)
                 Text(title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 Text(num(count)).font(.mono(11)).foregroundStyle(Mira.mute)
-            }.padding(.horizontal, 8).frame(height: Pops.row).contentShape(Rectangle()).background(RoundedRectangle(cornerRadius: 4).fill(Mira.raised2).opacity(over ? 1 : 0))
+                RoundedRectangle(cornerRadius: 3).fill(on ? Mira.t1 : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Mira.dim, lineWidth: on ? 0 : 1)).overlay { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Mira.ink).opacity(on ? 1 : 0) }.frame(width: 14, height: 14)
+            }.padding(.horizontal, 7).frame(height: Pops.row).contentShape(Rectangle()).background(RoundedRectangle(cornerRadius: 4).fill(Mira.raised2).opacity(over ? 1 : 0))
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -243,6 +244,6 @@ extension AnyTransition {
     /// Cresce um pouco a partir do botão; ao fechar, encolhe, mais rápido.
     static func unfold(_ a: UnitPoint) -> AnyTransition {
         .asymmetric(insertion: .scale(scale: 0.94, anchor: a).combined(with: .opacity).combined(with: .offset(y: a == .bottomLeading ? 6 : -6)),
-                    removal: .scale(scale: 0.98, anchor: a).combined(with: .opacity).animation(.easeIn(duration: 0.11)))
+                    removal: .scale(scale: 0.98, anchor: a).combined(with: .opacity).animation(Motion.close))
     }
 }
