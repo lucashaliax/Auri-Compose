@@ -1,0 +1,241 @@
+#if ROTEIRO
+import SwiftUI
+import AppKit
+import LaminaCore
+
+/// Roteiro de teste: usa o app por dentro, com mouse e teclado simulados na própria janela, e fotografa cada passo.
+@MainActor enum Script {
+    static var win: NSWindow!
+    static let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_TESTE"]!).appendingPathComponent("telas")
+    static func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    static func log(_ s: String) { print(s); fflush(stdout) }
+    static func image() -> NSBitmapImageRep? {
+        guard let v = win.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return nil }
+        v.cacheDisplay(in: v.bounds, to: r); return r
+    }
+    static func snap(_ n: String) { if let d = image()?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) { try? d.write(to: out.appendingPathComponent(n + ".jpg")) } }
+    static func mouse(_ t: NSEvent.EventType, _ p: CGPoint, _ c: Int = 1) {
+        let h = win.contentView!.bounds.height
+        if let e = NSEvent.mouseEvent(with: t, location: CGPoint(x: p.x, y: h - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: c, pressure: 1) { NSApp.sendEvent(e) }
+    }
+    /// Repete o que o gesto faz, com a mesma conta de posição. O mouse de verdade é conferido à parte.
+    static func drag(_ e: Editor, photos: [UUID], items: [UUID] = [], to b: CGPoint, hold: String? = nil) async {
+        let d = DragState.shared
+        d.start(photos: photos, items: items, source: items.isEmpty ? .browser : .album); d.moved(CGPoint(x: b.x - 40, y: b.y), e); d.moved(b, e)
+        await wait(0.2); if let hold { snap(hold) }; d.drop(e); await wait(0.3)
+    }
+    static func key(_ code: UInt16, _ s: String = "", _ f: NSEvent.ModifierFlags = []) async {
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) { NSApp.sendEvent(e) }
+        await wait(0.4)
+    }
+    static var bad = 0
+    static func check(_ s: String, _ ok: Bool) { if !ok { bad += 1 }; log((ok ? "ok    " : "FALHA ") + s) }
+
+    static func run() async {
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for _ in 0..<40 { await wait(0.25); if let w = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 600 }) { win = w; break } }
+        guard win != nil else { log("FALHA sem janela"); exit(1) }
+        win.setContentSize(NSSize(width: 1560, height: 980)); await wait(0.6)
+        let m = AppModel.shared, base = out.deletingLastPathComponent(), what = ProcessInfo.processInfo.environment["LAMINA_PROVA"] ?? ""
+        if what.isEmpty { m.splash = false; await wait(0.2); m.splash = true; var f: [NSBitmapImageRep] = []; let t = Date(); while Date().timeIntervalSince(t) < 1.25 { if let i = image() { f.append(i) }; await wait(0.06) }; sheet(f, "00-abertura", CGRect(origin: .zero, size: win.contentView!.bounds.size)); check("a abertura some sozinha", !m.splash) }
+        m.splash = false
+        if what == "dados" { await data(base); return }
+        if what == "peso" { await weight(base); return }
+        snap("01-inicio"); m.show(.novo); await wait(0.5); snap("02-novo"); m.hide(); await wait(0.3)
+        for (k, t) in [PrefTab.geral, .interacao, .inspetor, .qualidade].enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("02-pref\(k)"); m.hide(); await wait(0.2) }
+        let u = base.appendingPathComponent("Teste.lamina"); try? FileManager.default.removeItem(at: u)
+        try! Project(name: "Ana & Leo", spec: AlbumSpec.standard).save(u); m.open(u); await wait(0.6); snap("03-vazio")
+        let e = m.editor!
+        e.addFiles([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)])
+        for _ in 0..<200 { await wait(0.1); if e.task == nil, !e.project.photos.isEmpty { break } }
+        await wait(1.2); check("importou \(e.project.photos.count) fotos", e.project.photos.count >= 60); snap("04-importado")
+
+        if what == "queda" { await stress(e); return }
+        let g = Geo.shared
+        func onSpread(_ i: Int, _ x: CGFloat, _ y: CGFloat) -> CGPoint { let r = Geo.CanvasMetrics(size: g.canvas.size, W: e.spec.W, scroll: e.scroll).rect(i); return CGPoint(x: g.canvas.minX + r.minX + x * r.height, y: g.canvas.minY + r.minY + y * r.height) }
+        func center(_ i: Int, _ k: Int) -> CGPoint { let r = e.spreads[i].items[k].rect; return onSpread(i, r.midX, r.midY) }
+        func tl(_ x: CGFloat) -> CGPoint { CGPoint(x: g.timeline.minX + x + Geo.TimelineMetrics(e).offset(e, g.timeline.width), y: g.timeline.midY) }
+
+        let f = e.filtered.map(\.id)
+        await drag(e, photos: Array(f[0..<4]), to: onSpread(0, 1, 0.5), hold: "05-arrastando"); check("soltar 4 fotos cria a lâmina", e.spreads.count == 1 && e.spreads[0].items.count == 4); snap("06-lamina")
+
+        // Quadro a quadro da troca de layout.
+        let before = e.spreads[0].items.map(\.rect); var frames: [NSBitmapImageRep] = []; let t0 = Date()
+        e.step(1); while Date().timeIntervalSince(t0) < 0.34 { if let f = image() { frames.append(f) }; await wait(0.008) }
+        check("seta troca o layout", e.spreads[0].items.map(\.rect) != before); sheet(frames, "07-animacao", g.canvas); log("quadros da animação: \(frames.count)")
+        await key(125); await key(126); check("teclado troca o layout", e.message?.hasPrefix("Layout") == true)
+
+        await drag(e, photos: [f[5]], to: center(0, 1), hold: "08-sobre-foto"); check("soltar em cima troca a foto", e.spreads[0].items[1].photoID == f[5] && e.spreads[0].items.count == 4)
+        let a = e.spreads[0].items.map(\.photoID), i0 = e.spreads[0].items[0]; await drag(e, photos: [i0.photoID], items: [i0.id], to: center(0, 2)); let b = e.spreads[0].items.map(\.photoID); check("arrastar entre quadros troca as duas", b[0] == a[2] && b[2] == a[0])
+        e.undo(); await wait(0.25); check("desfazer volta", e.spreads[0].items.map(\.photoID) == a); e.redo(); await wait(0.25); check("refazer", e.spreads[0].items.map(\.photoID) == b)
+        await drag(e, photos: [f[7]], to: onSpread(0, 0.02, 0.02)); check("soltar na margem junta à lâmina", e.spreads[0].items.count == 5)
+        let foot = onSpread(0, 1, 1); await drag(e, photos: [f[8]], to: CGPoint(x: foot.x, y: foot.y - 19), hold: "09-fundo"); check("soltar no ícone vira fundo", e.spreads[0].backgroundPhoto != nil); e.undo(); await wait(0.25)
+        await drag(e, photos: Array(f[10..<13]), to: onSpread(1, 0.05, 0.5)); check("soltar na vazia cria a segunda", e.spreads.count == 2 && e.active == 1)
+
+        var t = Geo.TimelineMetrics(e); e.go(0); await wait(0.3); t = Geo.TimelineMetrics(e)
+        let c = t.cells.filter { $0.spread == 0 }; if let k = t.between((c[1].rect.maxX + c[2].rect.minX) / 2) { e.cut(k.0, before: k.1) }; await wait(0.3); check("cortar", e.spreads.count == 3 && e.spreads[0].items.count == 2 && e.spreads[1].items.count == 3); snap("10-corte")
+        e.join(0); await wait(0.3); check("juntar", e.spreads.count == 2 && e.spreads[0].items.count == 5)
+        t = Geo.TimelineMetrics(e); let q0 = t.cells.first { $0.spread == 1 }!, id = q0.id
+        await drag(e, photos: [q0.photo], items: [id], to: tl(t.cells[0].rect.maxX + 5), hold: "11-timeline"); check("levar foto para outro grupo", e.locate(id)! == (0, 1) && e.spreads[1].items.count == 2)
+
+        e.openLibrary(); await wait(0.5); snap("12-biblioteca"); check("biblioteca com layouts", e.libraryKeep.count > 20 && !e.libraryReorder.isEmpty)
+        withAnimation(Motion.move) { e.preview = e.libraryReorder[0] }; await wait(0.4); snap("13-previa"); let keep = e.spreads[0]
+        withAnimation { e.preview = nil }; check("prévia não muda o álbum", e.spreads[0] == keep); await key(53); check("Esc fecha a biblioteca", !e.libraryOpen)
+        let q = e.spreads[0].items.map(\.photoID); e.choose(e.libraryReorder[0]); await wait(0.3); check("layout que muda a ordem", Set(e.spreads[0].items.map(\.photoID)) == Set(q))
+
+        // Enquadrar direto na lâmina
+        e.selection = [e.spreads[0].items[0].id]; await wait(0.3); snap("14-foto")
+        e.updateItem(e.spreads[0].items[0].id) { $0.crop.scale = 1.6 }; e.panning = e.spreads[0].items[0].id; await wait(0.3); snap("15-enquadrar"); await key(53); check("Esc termina o enquadramento", e.panning == nil)
+        e.selection = []; e.setGap(18, album: true); await wait(0.3); snap("16-espaco"); e.undo(); await wait(0.2)
+
+        // Frase: cria, põe na lâmina ao lado de uma foto e confere o layout.
+        e.tab = .frases; await wait(0.3); let fr = e.addPhrase(.frase); await wait(0.4); snap("17-frases")
+        let vert = e.shots.first { $0.aspect < 1 }!.id; e.newSpread(at: e.spreads.count, photos: [vert]); await wait(0.3); e.add([fr], to: e.active, at: 0); await wait(0.4)
+        let fs = e.spreads[e.active]; check("frase ocupa uma página", fs.items.count == 2 && fs.items[0].rect.maxX <= e.spec.W / 2 + 0.01 && fs.items[1].rect.minX >= e.spec.W / 2 - 0.01)
+        e.selection = [fs.items[0].id]; await wait(0.3); snap("17-frase-na-lamina"); e.updatePhrase(fr) { $0.text = "um dia inteiro dentro de um olhar"; $0.flourish = .oliveira }; await wait(0.2); check("editar a frase", e.photoMap[fr]?.phrase?.flourish == .oliveira)
+        e.undo(); check("desfazer a frase", e.photoMap[fr]?.phrase?.flourish == .ramo); e.redo(); e.tab = .fotos
+        for x in Phrase.Model.allCases.dropFirst() { let id = e.addPhrase(x); e.newSpread(at: e.spreads.count, photos: [id]) }; await wait(0.4); snap("17-monograma"); check("contador ignora frases", e.usedShots <= e.shots.count && e.shots.count == e.project.photos.count - 6)
+        e.updateItem(e.spreads[0].items[0].id) { $0.radiusPt = 24; var t = Tone(); t.bw = .suave; t.contrast = 0.2; $0.tone = t }; e.go(0); e.selection = [e.spreads[0].items[0].id]; await wait(0.9); snap("17-tom"); e.selection = []
+
+        // Montagem automática
+        m.show(.montagem); for _ in 0..<120 { await wait(0.1); if e.shots.allSatisfy({ $0.subject != nil }) { break } }; await wait(1.4); snap("18-montagem"); m.hide(); await wait(0.2)
+        let (caps, looks) = await e.chapters(e.shots.map(\.id), byMoment: true) { _ in }; log("ok    capítulos: " + caps.map { "\($0.moment?.title ?? "parte") \($0.photos.count)" }.joined(separator: ", "))
+        e.assemble(caps, looks: looks, counts: Moments.share(caps, total: 25), replace: true); await wait(0.8); check("montagem automática usa todas", e.usedShots == e.shots.count && e.spreads.count == 25); snap("18-montado")
+        for k in [1, 5, 9, 14] where k < e.spreads.count { e.go(k); await wait(0.5); snap("18-lamina\(k + 1)") }
+        for (n, mix) in [("6 mistas", Array(f[20..<26])), ("8 mistas", Array(f[30..<38])), ("8 horizontais", e.filtered.filter { $0.aspect > 1 }.prefix(8).map(\.id)), ("6 verticais", e.filtered.filter { $0.aspect < 1 }.prefix(6).map(\.id)), ("7", Array(f[0..<7])), ("12", Array(f[0..<12]))] {
+            // O macOS desacelera um app de fundo e parado. Aqui o tempo só pega um travamento; a velocidade é medida na prova de peso.
+            let t = Date(); e.newSpread(at: e.spreads.count, photos: mix); let ms = Int(Date().timeIntervalSince(t) * 1000); await wait(0.3); let l = e.libraryKeep.count, o = e.libraryReorder.count
+            check("lâmina com \(n): \(l) layouts, \(o) em outra ordem, \(ms) ms", l > 60 && ms < 500); e.openLibrary(); await wait(0.35); snap("cenario-\(n)"); e.closeLibrary(); await wait(0.25); e.undo()
+        }
+        e.go(4); await wait(0.4); await key(36); check("Enter abre a edição livre", e.mode == .editar); await wait(0.3)
+        let r0 = e.spreads[4].items[0]; e.setRects([r0.id: r0.rect.offsetBy(dx: 0.1, dy: 0.05)], key: "t"); check("mover quadro", e.spreads[4].layoutID == nil); snap("19-edicao")
+        e.addText(); await wait(0.4); snap("20-texto"); check("texto", e.spreads[4].texts.count == 1)
+        e.saveLayout(); e.mode = .montar; await wait(0.4); check("layout próprio aparece primeiro", e.layouts(e.spreads[4]).first?.isOwn == true)
+        // Lâmina dura passando, quadro a quadro.
+        e.go(2); e.enter(.ver); await wait(1.4); snap("21-ver"); let area = CGRect(x: 0, y: 48, width: win.contentView!.bounds.width, height: win.contentView!.bounds.height - 48)
+        for (n, go) in [("21-vira", 1), ("21-volta", -1)] { var f: [NSBitmapImageRep] = []; let t = Date(); e.go(e.active + go); while Date().timeIntervalSince(t) < 0.85 { if let i = image() { f.append(i) }; await wait(0.03) }; sheet(f, n, area) }
+        for _ in 0..<5 { e.go(e.active + 1); await wait(0.11) }; snap("21-varias"); e.go(e.active - 1); await wait(0.1); e.go(e.active + 1); await wait(1.2); snap("21-fim"); check("várias viradas seguidas terminam na lâmina certa", e.active == 7)
+        e.go(999); check("a última lâmina é o fim", e.active == e.spreads.count - 1); e.undo(); await wait(0.3); e.redo(); await wait(0.3); e.enter(.montar); await wait(0.3)
+        m.show(.exportar); await wait(0.4); snap("22-exportar"); m.hide(); await wait(0.2)
+        for th in Theme.allCases { ThemeStore.shared.theme = th; await wait(0.4); snap("23-tema-\(th.rawValue)") }; ThemeStore.shared.theme = .preto
+        var o = ExportOptions(); var dir: URL?; o.only = [0, 4]; e.export(to: base.appendingPathComponent("saida"), options: o) { dir = $0 }
+        for _ in 0..<200 { await wait(0.1); if e.task == nil { break } }; await wait(0.2)
+        check("exportou 2 lâminas", ((try? FileManager.default.contentsOfDirectory(atPath: dir?.path ?? "/nada")) ?? []).count == 2)
+        let n = e.spreads.count; while e.canUndo { e.undo() }; check("desfazer até o começo", e.spreads.isEmpty); while e.canRedo { e.redo() }; check("refazer até o fim", e.spreads.count == n)
+        // Nenhuma peça pode ter mudado de tamanho durante o roteiro inteiro.
+        for d in [DialogKind.novo, .montagem, .exportar] { m.show(d); await wait(0.35); m.hide(); await wait(0.2) }
+        e.picked = Set(f.prefix(37)); await wait(0.1); e.say("Um aviso bem comprido para ver se o mostrador estica quando o texto não cabe direito nele, o que não pode acontecer."); await wait(0.3); snap("25-aviso"); e.picked = []; e.minStars = 3; await wait(0.2); e.minStars = 0; e.useFilter = .livres; await wait(0.2); e.useFilter = .todas
+        for (k, v) in Ruler.sizes.sorted(by: { $0.key < $1.key }) { check("tamanho fixo: \(k) \(v.sorted().joined(separator: " e "))", v.count == 1) }
+        let w = ["Montar", "Editar", "Ver"].compactMap { Ruler.sizes["aba " + $0]?.first }; check("Montar, Editar e Ver iguais", Set(w).count == 1 && w.count == 3)
+        e.saveNow(); let back = try! Project.load(u); check("salvou e reabriu igual", back.spreads == e.spreads); m.close(); await wait(0.6); snap("24-inicio-com-album")
+        log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
+    }
+
+    /// Mexe em tudo com a biblioteca aberta e fechada, em ordem sorteada mas sempre igual.
+    static func stress(_ e: Editor) async {
+        let f = e.filtered.map(\.id); var r = 7
+        func rnd(_ n: Int) -> Int { r = (r &* 1103515245 &+ 12345) & 0x7fffffff; return r / 65536 % max(n, 1) }
+        for (i, n) in [8, 2, 6, 1, 12, 3, 24, 4].enumerated() { let a = rnd(f.count - n); e.newSpread(at: i, photos: Array(f[a..<(a + n)])) }
+        log("quadros 8, 2, 6, 1, 12, 3, 24, 4")
+        for i in [0, 1, 2, 3, 4, 5, 6, 7, 6, 3, 0] { e.go(i); e.openLibrary(); await wait(0.12); if let l = e.libraryReorder.last ?? e.libraryKeep.last { e.preview = l }; await wait(0.08) }
+        log("ok    trocar de lâmina com a biblioteca aberta")
+        for k in 0..<260 {
+            let n = e.spreads.count, a = e.active
+            switch rnd(20) {
+            case 0: e.go(rnd(n + 1)); case 1: e.libraryOpen ? e.closeLibrary() : e.openLibrary(); case 2, 3: e.step(rnd(2) * 2 - 1)
+            case 4: e.undo(); case 5: e.redo(); case 6: if n > 0 { e.cut(a, before: 1 + rnd(5)) }; case 7: e.join(rnd(n))
+            case 8: e.add([f[rnd(f.count)]], to: rnd(n + 1)); case 9: if let i = e.current?.items.randomElement() { e.remove([i.id]) }
+            case 10: if let i = e.current?.items.first, n > 0 { e.move([i.id], to: rnd(n), at: rnd(4)) }; case 11: if let i = e.current?.items.last { e.moveToNew([i.id], at: rnd(n + 1)) }
+            case 12: e.removeSpread(a); case 13: e.duplicate(a); case 14: e.addPhrase(.citacao); case 15: e.stepPage(rnd(2) == 0 ? .left : .right, 1)
+            case 16: e.enter([.montar, .editar, .ver][rnd(3)]); case 17: if let l = e.libraryReorder.first ?? e.libraryKeep.first { e.preview = l }
+            case 18: if let l = e.libraryKeep.dropFirst(rnd(20)).first { e.choose(l) }; default: e.newSpread(at: rnd(n + 1), photos: Array(f[rnd(20)..<(20 + rnd(12) + 1)].prefix(24)))
+            }
+            await wait(0.045); if k % 65 == 64 { log("ok    \(k + 1) ações") }
+        }
+        log("TUDO CERTO"); exit(0)
+    }
+
+    /// Câmera lenta das viradas, para olhar na tela.
+    static func slowly() async {
+        while AppModel.shared.splash || AppModel.shared.editor == nil { await wait(0.1) }
+        let e = AppModel.shared.editor!; e.go(5); e.enter(.ver); await wait(1.5); e.go(6)
+        if ProcessInfo.processInfo.environment["LAMINA_VARIAS"] != nil { await wait(0.17 * Motion.slow); e.go(7); await wait(0.17 * Motion.slow); e.go(8) }
+    }
+
+    /// O que acontece com o projeto quando o disco cai, o arquivo se estraga ou o app fecha na hora errada.
+    static func data(_ base: URL) async {
+        let m = AppModel.shared, fm = FileManager.default, dir = base.appendingPathComponent("disco", isDirectory: true), u = dir.appendingPathComponent("P.lamina")
+        let pics = base.appendingPathComponent("fotos", isDirectory: true); try! fm.createDirectory(at: dir, withIntermediateDirectories: true); try! fm.createDirectory(at: pics, withIntermediateDirectories: true)
+        for f in Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).prefix(24) { try! fm.copyItem(at: f, to: pics.appendingPathComponent(f.lastPathComponent)) }
+        func disk() -> Project? { try? Project.load(u) }
+        try! Project(name: "P", spec: .standard).save(u); m.open(u); await wait(0.4); var e = m.editor!
+        e.addFiles([pics]); for _ in 0..<100 { await wait(0.05); if e.task == nil, e.shots.count == 24 { break } }
+        let f = e.filtered.map(\.id)
+
+        // Fecha durante a análise, reabre e muda: a tarefa antiga não pode gravar por cima.
+        e.newSpread(at: 0, photos: Array(f[0..<3])); let old = e; m.close(); await wait(0.3); m.open(u); await wait(0.2); e = m.editor!; check("fechar grava a última mudança", e.spreads.count == 1)
+        e.newSpread(at: 1, photos: Array(f[3..<7])); e.saveNow(); old.newSpread(at: 0, photos: [f[9]]); old.saveNow(); await wait(2.5); check("projeto fechado não grava por cima do novo", disk()?.spreads.count == 2)
+        e.newSpread(at: 2, photos: [f[8]]); m.open(u); await wait(0.2); check("abrir o projeto que já está aberto não perde nada", m.editor === e && e.spreads.count == 3)
+
+        // Disco some, a pessoa continua trabalhando, o disco volta.
+        e.saveNow(); let away = base.appendingPathComponent("disco-fora"); try! fm.moveItem(at: dir, to: away); e.newSpread(at: 3, photos: Array(f[10..<14])); await wait(1.2)
+        check("sem disco: avisa e segue", e.unsaved && e.problem != nil && e.spreads.count == 4); e.problem = nil; e.newSpread(at: 4, photos: [f[15]]); await wait(1); check("sem disco: avisa uma vez só", e.problem == nil); snap("30-sem-disco")
+        try! fm.moveItem(at: away, to: dir); await wait(5); check("o disco volta: grava sozinho", !e.unsaved && disk()?.spreads.count == 5)
+        // Disco some e o app é fechado.
+        try! fm.moveItem(at: dir, to: away); e.newSpread(at: 5, photos: [f[16]]); m.close(); await wait(0.3); m.problem = nil; try! fm.moveItem(at: away, to: dir); check("no disco ficou a versão antiga", disk()?.spreads.count == 5)
+        m.open(u); await wait(0.4); e = m.editor!; check("ao reabrir, recupera o que faltava", e.spreads.count == 6 && disk()?.spreads.count == 6)
+
+        // Arquivo estragado de vários jeitos.
+        for (k, x) in [("vazio", Data()), ("cortado", try! Data(contentsOf: u).prefix(900)), ("zerado", Data(count: 5000))] {
+            m.close(); await wait(0.2); try! x.write(to: u); m.open(u); await wait(0.3); check("arquivo \(k): oferece a cópia", m.rescue != nil && m.editor == nil); snap("31-\(k)")
+            m.acceptRescue(); await wait(0.4); check("arquivo \(k): recupera as 6 lâminas", m.editor?.spreads.count == 6 && disk()?.spreads.count == 6)
+        }
+        check("o arquivo danificado foi guardado", try! fm.contentsOfDirectory(atPath: dir.path).filter { $0.contains("danificado") }.count == 3); e = m.editor!
+        m.close(); try! Data("{}".utf8).write(to: dir.appendingPathComponent("Nunca visto.lamina")); m.open(dir.appendingPathComponent("Nunca visto.lamina")); await wait(0.2); check("sem cópia: explica", m.problem != nil && m.rescue == nil); m.problem = nil
+        m.open(u); await wait(0.3); m.open(dir.appendingPathComponent("Nunca visto.lamina")); m.open(base); check("abrir algo errado não fecha o álbum atual", m.editor != nil && m.problem != nil); m.problem = nil; m.close()
+        m.open(dir.appendingPathComponent("não existe.lamina")); check("arquivo que não existe: explica", m.problem != nil); m.problem = nil; m.open(u); await wait(0.4); e = m.editor!
+
+        // Fotos que somem, voltam e são trocadas.
+        let p0 = e.photoMap[e.spreads[0].items[0].photoID]!, hid = base.appendingPathComponent("fotos-fora"); try! fm.moveItem(at: pics, to: hid); e.check(); await wait(0.6); check("fotos sumidas são percebidas", e.missing.count == 24); snap("32-fotos-fora")
+        e.export(to: base, options: ExportOptions()) { _ in }; await wait(0.8); check("exportar sem as fotos explica e não deixa pasta", e.problem != nil && !fm.fileExists(atPath: base.appendingPathComponent("P - impressão").path)); e.problem = nil
+        try! fm.moveItem(at: hid, to: pics); e.check(); await wait(0.8); check("fotos voltam", e.missing.isEmpty)
+        let r = CGContext(data: nil, width: 1000, height: 1000, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!; let rep = NSBitmapImageRep(cgImage: r.makeImage()!)
+        await wait(1); try! rep.representation(using: .jpeg, properties: [:])!.write(to: p0.url); e.check(); await wait(0.8); check("foto trocada por fora é atualizada", e.photoMap[p0.id].map { $0.width == 1000 && $0.height == 1000 } == true)
+        try! fm.moveItem(at: pics, to: hid); e.check(); await wait(0.5); e.relink(hid); await wait(1.2); check("localizar pasta acha todas", e.missing.isEmpty && e.shots.allSatisfy { $0.path.contains("fotos-fora") })
+
+        // Coisas que não podem travar.
+        m.close(); m.show(.montagem); check("montagem sem álbum não abre janela vazia", m.dialog == nil); m.show(.exportar); check("exportar sem álbum também não", m.dialog == nil); m.open(u); await wait(0.3); e = m.editor!
+        let ph = e.addPhrase(.frase); e.setBackground(ph, 0); check("frase não vira foto de fundo", e.spreads[0].backgroundPhoto == nil)
+        e.enter(.ver); e.selection = [e.spreads[0].items[0].id]; let n = e.spreads[0].items.count; await key(51); check("Delete no modo Ver não apaga nada", e.spreads[0].items.count == n); e.enter(.montar); e.selection = []
+        m.show(.exportar); m.show(.preferencias(.qualidade)); m.hide(); check("Preferências volta para Exportar", m.dialog == .exportar); m.hide(); await wait(0.2)
+        for (a, b) in [("a/b:c", "a-b-c"), ("..oculto", "oculto"), ("   ", "Projeto"), ("Ana & Léo 💍", "Ana & Léo 💍")] { check("nome \(a)", Files.safeName(a) == b) }; check("nome gigante", Files.safeName(String(repeating: "é", count: 900)).utf8.count <= 180)
+        e.export(to: base, options: ExportOptions()) { _ in }; await wait(0.1); m.close(); check("não fecha no meio da exportação", m.editor != nil); e.cancel(); for _ in 0..<100 { await wait(0.05); if e.task == nil { break } }; check("cancelar não deixa pasta", !fm.fileExists(atPath: base.appendingPathComponent("P - impressão").path)); m.close(); check("depois fecha", m.editor == nil)
+        log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
+    }
+
+    /// Álbum grande: 1.500 fotos e 60 lâminas.
+    static func weight(_ base: URL) async {
+        let m = AppModel.shared, u = base.appendingPathComponent("G.lamina"), pics = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo)
+        var p = Project(name: "Grande", spec: .standard); for k in 0..<1500 { var x = pics[k % pics.count]; x.id = UUID(); x.subject = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2); p.photos.append(x) }
+        try! p.save(u); func ms(_ s: String, _ limit: Double, _ f: () -> Void) { let t = Date(); f(); let d = Date().timeIntervalSince(t) * 1000; check("\(s): \(Int(d)) ms", d < limit) }
+        ms("abrir 1.500 fotos", 600) { m.open(u) }; await wait(1); let e = m.editor!, f = e.filtered.map(\.id)
+        ms("montar 60 lâminas", 4000) { for k in 0..<60 { e.newSpread(at: k, photos: Array(f[(k * 6)..<(k * 6 + 4 + k % 3)])) } }; await wait(0.5); e.go(20); await wait(0.5)
+        // Lâminas com combinações nunca vistas, com o processador já acordado.
+        let hs = e.filtered.filter { $0.aspect > 1 }.map(\.id), vs = e.filtered.filter { $0.aspect < 1 }.map(\.id), until = Date().addingTimeInterval(0.4); while Date() < until { _ = LayoutEngine(spec: .standard).layouts(for: Array(pics[0..<9])) }
+        for (n, ids) in [("8 horizontais", Array(hs.prefix(8))), ("6 verticais", Array(vs.prefix(6))), ("12 fotos", Array(hs.prefix(5) + vs.prefix(7))), ("24 fotos", Array(hs.prefix(13) + vs.prefix(11)))] { ms("criar lâmina com \(n)", 100) { e.newSpread(at: e.spreads.count, photos: ids) } }
+        for _ in 0..<4 { e.undo() }; e.go(20); await wait(0.3)
+        ms("listar a galeria", 12) { _ = e.filtered }; ms("mudar o espaço do álbum, ao vivo", 90) { e.setGap(12, album: true) }; ms("mudar o espaço em todas", 1500) { e.finishGap() }; ms("desfazer", 60) { e.undo() }; ms("trocar layout", 60) { e.step(1) }; ms("gravar", 400) { e.saveNow() }
+        var worst = 0.0; for k in 0..<40 { let t = Date(); e.go(k); await wait(0.03); worst = max(worst, Date().timeIntervalSince(t) - 0.03) }; check("passar 40 lâminas: maior espera \(Int(worst * 1000)) ms", worst < 0.15)
+        e.enter(.ver); await wait(0.6); worst = 0; for _ in 0..<12 { let t = Date(); e.go(e.active - 1); await wait(0.2); worst = max(worst, Date().timeIntervalSince(t) - 0.2) }; check("virar 12 lâminas seguidas: maior espera \(Int(worst * 1000)) ms", worst < 0.15)
+        log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
+    }
+
+    static func sheet(_ f: [NSBitmapImageRep], _ n: String, _ c: CGRect) {
+        guard let first = f.first?.cgImage else { return }
+        let k = CGFloat(first.width) / win.contentView!.bounds.width, w = 420, h = Int(420 * c.height / c.width), rows = (f.count + 3) / 4
+        let x = CGContext(data: nil, width: w * 4, height: h * rows, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        for (i, r) in f.enumerated() { if let g = r.cgImage?.cropping(to: CGRect(x: c.minX * k, y: c.minY * k, width: c.width * k, height: c.height * k)) { x.draw(g, in: CGRect(x: i % 4 * w, y: (rows - 1 - i / 4) * h, width: w, height: h)) } }
+        try? NSBitmapImageRep(cgImage: x.makeImage()!).representation(using: .jpeg, properties: [.compressionFactor: 0.8])!.write(to: out.appendingPathComponent(n + ".jpg"))
+    }
+}
+#endif

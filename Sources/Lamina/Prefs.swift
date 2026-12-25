@@ -1,0 +1,127 @@
+import SwiftUI
+import LaminaCore
+
+/// Preferências do app, guardadas neste Mac.
+@Observable final class Prefs {
+    static let shared = Prefs()
+    @ObservationIgnored private let d = UserDefaults.standard
+    var folder: String { didSet { d.set(folder, forKey: "pasta") } }
+    var goToNew: Bool { didSet { d.set(goToNew, forKey: "irParaNova") } }
+    var dropAdds: Bool { didSet { d.set(dropAdds, forKey: "soltarJunta") } }
+    /// 0: só ao enquadrar; 1: sempre; 2: nunca.
+    var thirds: Int { didSet { d.set(thirds, forKey: "tercos") } }
+    var wheel: Double { didSet { d.set(wheel, forKey: "rolagem") } }
+    var showReorder: Bool { didSet { d.set(showReorder, forKey: "mudaOrdem") } }
+    var reuse: Bool { didSet { d.set(reuse, forKey: "repetir") } }
+    var reveal: Bool { didSet { d.set(reveal, forKey: "abrirPasta") } }
+    var exif: Set<String> { didSet { d.set(Array(exif), forKey: "exif") } }
+    var quality: Double { didSet { d.set(quality, forKey: "qualidade") } }
+    var sharpness: Int { didSet { d.set(sharpness, forKey: "nitidez") } }
+    var limit: Double { didSet { d.set(limit, forKey: "ampliacao") } }
+
+    init() {
+        func b(_ k: String, _ v: Bool) -> Bool { UserDefaults.standard.object(forKey: k) as? Bool ?? v }
+        folder = d.string(forKey: "pasta") ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+        goToNew = b("irParaNova", true); dropAdds = b("soltarJunta", false); showReorder = b("mudaOrdem", true); reuse = b("repetir", true); reveal = b("abrirPasta", true)
+        thirds = d.integer(forKey: "tercos"); wheel = d.object(forKey: "rolagem") as? Double ?? 1
+        exif = Set(d.stringArray(forKey: "exif") ?? ["perfil", "dim", "vel", "abe", "iso", "focal", "hora"])
+        quality = d.object(forKey: "qualidade") as? Double ?? 100; sharpness = d.object(forKey: "nitidez") as? Int ?? 2; limit = d.object(forKey: "ampliacao") as? Double ?? 120
+    }
+    var folderOK: Bool { var dir: ObjCBool = false; return FileManager.default.fileExists(atPath: folder, isDirectory: &dir) && dir.boolValue }
+    static let sharpNames = ["Nenhuma", "Baixa", "Média (recomendada)", "Alta"]
+}
+
+/// Tamanhos personalizados que a pessoa salvou.
+@Observable final class Presets {
+    static let shared = Presets()
+    private(set) var list: [AlbumSpec] = []
+    private let url = Files.support.appendingPathComponent("tamanhos.json")
+    init() { list = (Safe.load([AlbumSpec].self, url) ?? []).filter { $0.widthCM.isFinite && $0.heightCM.isFinite && $0.widthCM > 1 && $0.heightCM > 1 } }
+    private func save() { Safe.store(list, url) }
+    func put(_ s: AlbumSpec) { list.removeAll { $0.name == s.name }; list.append(s); save() }
+    func remove(_ n: String) { list.removeAll { $0.name == n }; save() }
+}
+
+func pickFolder(_ prompt: String = "Usar esta pasta") -> URL? {
+    let p = NSOpenPanel(); p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.prompt = prompt
+    return p.runModal() == .OK ? p.url : nil
+}
+func shortPath(_ p: String) -> String { p.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+
+enum PrefTab: Hashable { case geral, interacao, inspetor, qualidade }
+
+struct PrefsDialog: View {
+    @State var tab = PrefTab.geral
+    @Bindable private var p = Prefs.shared
+    @State private var cache: Int64?
+    var body: some View {
+        DialogShell(title: "Preferências", close: AppModel.shared.hide) {
+            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Qualidade da imagem")], value: $tab)
+            Group {
+                switch tab { case .geral: geral; case .interacao: interacao; case .inspetor: inspetor; case .qualidade: qualidade }
+            }.frame(maxHeight: .infinity, alignment: .top)
+        } footer: { Text("Tudo é salvo na hora").font(.ui(11)).foregroundStyle(Mira.dim); Spacer(); Button("Concluir") { AppModel.shared.hide() }.buttonStyle(MainButton()) }
+    }
+
+    private var geral: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel("Pasta padrão dos projetos")
+                FolderRow(path: p.folder) { if let u = pickFolder() { p.folder = u.path } }
+                Text(p.folderOK ? "Cada projeto novo ganha uma pasta com o nome dele aqui dentro." : "Esta pasta não foi encontrada. Confira se o HD está conectado.").font(.ui(11)).foregroundStyle(p.folderOK ? Mira.dim : Mira.t1).lineLimit(1)
+            }
+            HStack {
+                Text(cache.map { "As miniaturas guardadas ocupam \(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))." } ?? "Medindo as miniaturas…").font(.ui(12)).foregroundStyle(Mira.t2)
+                Spacer(); Button("Limpar") { Files.clearCaches(); measure() }.buttonStyle(PlainButton(width: Size.second)).disabled((cache ?? 0) == 0)
+            }.task { measure() }
+            VStack(alignment: .leading, spacing: 11) {
+                Check(name: "Permitir usar a mesma foto mais de uma vez", on: $p.reuse)
+                Check(name: "Abrir a pasta depois de exportar", on: $p.reveal)
+            }
+            HStack(spacing: 12) { Text("Tema").font(.ui(12)).foregroundStyle(Mira.mute); Seg(items: Theme.allCases.map { ($0, $0.title) }, value: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) }
+        }
+    }
+    private func measure() { Task { cache = await Task.detached { Files.cacheSize() }.value } }
+
+    private var interacao: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            row("Ao soltar uma foto em cima de outra", "A tecla Option faz o contrário.") { Seg(items: [(false, "Troca"), (true, "Junta à lâmina")], value: $p.dropAdds) }
+            row("Ao criar uma lâmina nova") { Seg(items: [(true, "Ir para ela"), (false, "Ficar onde estou")], value: $p.goToNew) }
+            row("Regra dos terços sobre a foto") { Seg(items: [(0, "Ao enquadrar"), (1, "Sempre"), (2, "Nunca")], value: $p.thirds) }
+            row("Velocidade da rolagem") { HStack(spacing: 8) { Slide(value: $p.wheel, range: 0.4...2.5, name: "Velocidade da rolagem", reset: 1).frame(width: 150); Text("\(Int((p.wheel * 100).rounded()))%").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }
+            Check(name: "Mostrar também os layouts que mudam a ordem das fotos", on: $p.showReorder)
+        }
+    }
+    private func row<C: View>(_ t: String, _ s: String? = nil, @ViewBuilder _ c: () -> C) -> some View {
+        HStack { VStack(alignment: .leading, spacing: 3) { Text(t).font(.ui(12)).foregroundStyle(Mira.t1); if let s { Text(s).font(.ui(11)).foregroundStyle(Mira.dim) } }; Spacer(); c() }.frame(height: 36)
+    }
+
+    private var inspetor: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text("O que mostrar em Informação da imagem").font(.ui(12)).foregroundStyle(Mira.mute)
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 13) {
+                ForEach(Reader.exifFields, id: \.0) { k, n in Check(name: n, on: Binding(get: { p.exif.contains(k) }, set: { if $0 { p.exif.insert(k) } else { p.exif.remove(k) } })) }
+            }
+        }
+    }
+    private var qualidade: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SectionLabel("Exportação")
+            row("Qualidade do JPG") { HStack(spacing: 8) { Slide(value: $p.quality, range: 60...100, name: "Qualidade do JPG", reset: 100).frame(width: 190); Text("\(Int(p.quality.rounded()))").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 30, alignment: .trailing) } }
+            row("Nitidez de saída", "Compensa a leve perda ao reduzir a foto para o tamanho do papel.") { Pick(name: "Nitidez", items: Prefs.sharpNames.enumerated().map { ($0.offset, $0.element) }, value: $p.sharpness, width: 180) }
+            SectionLabel("Aviso de resolução")
+            row("Avisar quando a foto passar de", "Acima disso a foto pode perder nitidez no papel.") { HStack(spacing: 8) { Slide(value: $p.limit, range: 100...200, name: "Limite de ampliação", reset: 120).frame(width: 190); Text("\(Int(p.limit.rounded()))%").font(.mono(11)).foregroundStyle(Mira.t2).frame(width: 40, alignment: .trailing) } }
+        }
+    }
+}
+
+struct FolderRow: View {
+    var path: String, change: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "folder").foregroundStyle(Mira.mute)
+            Text(shortPath(path)).font(.mono(11)).foregroundStyle(Mira.t2).lineLimit(1).truncationMode(.middle); Spacer()
+            Button("Escolher", action: change).buttonStyle(PlainButton(width: Size.second))
+        }.padding(.leading, 12).padding(.trailing, 7).frame(height: 42).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+    }
+}

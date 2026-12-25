@@ -1,0 +1,289 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import LaminaCore
+
+/// O que está aberto agora: a lista de projetos ou um álbum.
+@MainActor @Observable final class AppModel {
+    static let shared = AppModel()
+    var editor: Editor?
+    var dialog: DialogKind?
+    var problem: String?
+    static let type = UTType(filenameExtension: "lamina") ?? .json
+
+    /// Cópia encontrada para um projeto danificado, à espera da resposta da pessoa.
+    var rescue: (url: URL, copy: Project)?
+    var splash = true
+    /// Para onde voltar quando as Preferências foram abertas de dentro de outra janela.
+    @ObservationIgnored private var back: DialogKind?
+
+    /// Só sai do álbum atual depois que o novo abriu de verdade.
+    func open(_ u: URL) {
+        guard u.pathExtension.lowercased() == "lamina" else { problem = "Este arquivo não é um projeto de álbum."; return }
+        if let e = editor, e.url.standardizedFileURL == u.standardizedFileURL { hide(); return }
+        do {
+            var p = try Project.load(u), found = false
+            if let q = Backups.unsaved(u, than: p) { p = q; found = true }
+            guard leave() else { return }
+            withAnimation(Motion.open) { editor = Editor(project: p, url: u); dialog = nil }
+            if found { editor?.saveNow(); editor?.say("Recuperei mudanças que não tinham chegado ao disco.") }
+        } catch ProjectError.newer { problem = "Este projeto foi feito numa versão mais nova do app. Atualize o app para abrir."
+        } catch {
+            guard FileManager.default.fileExists(atPath: u.path) else { problem = "O projeto não foi encontrado. Confira se o disco está conectado."; return }
+            if let c = Backups.rescue(u) { rescue = (u, c) } else { problem = "Este projeto não pôde ser aberto. O arquivo está danificado e não há cópia dele neste Mac." }
+        }
+    }
+    /// Abre a cópia. O arquivo danificado fica ao lado, com outro nome.
+    func acceptRescue() {
+        guard let (u, c) = rescue else { return }
+        rescue = nil
+        let old = Exporter.freshFolder(in: u.deletingLastPathComponent(), name: u.deletingPathExtension().lastPathComponent + " (danificado).lamina")
+        do { try FileManager.default.moveItem(at: u, to: old); try c.save(u); open(u); editor?.say("Projeto recuperado.") } catch { problem = "Não foi possível gravar a cópia recuperada. Confira se o disco está conectado e tem espaço." }
+    }
+    var rescueText: String {
+        guard let c = rescue?.copy else { return "" }
+        return "O arquivo está danificado, mas tenho uma cópia neste Mac de \(c.modified.formatted(.dateTime.day().month(.wide).hour().minute().locale(Locale(identifier: "pt_BR")))), com \(c.spreads.count) lâminas. O arquivo danificado será guardado ao lado."
+    }
+    /// Sai do projeto atual com tudo gravado.
+    @discardableResult func leave() -> Bool {
+        guard let e = editor else { return true }
+        if e.exporting { e.say("Espere a exportação terminar, ou cancele no topo."); return false }
+        e.shut()
+        if e.unsaved { problem = "O disco do projeto não está respondendo. Suas mudanças ficaram guardadas neste Mac e voltam quando você abrir o projeto de novo." }
+        return true
+    }
+    func pickProject() {
+        let p = NSOpenPanel(); p.allowedContentTypes = [Self.type]; p.prompt = "Abrir"
+        if p.runModal() == .OK, let u = p.url { open(u) }
+    }
+    func close() { guard leave() else { return }; withAnimation(Motion.open) { editor = nil; dialog = nil } }
+    func show(_ d: DialogKind) {
+        // Janelas que dependem de um álbum aberto não aparecem vazias.
+        switch d {
+        case .montagem: guard let e = editor else { return }; if e.shots.isEmpty { e.say("Importe as fotos primeiro."); return }
+        case .exportar: guard let e = editor, !e.spreads.isEmpty else { return }; if e.task != nil { e.say("Espere a tarefa atual terminar."); return }
+        default: break
+        }
+        if case .preferencias = d, dialog == .exportar { back = .exportar } else { back = nil }
+        withAnimation(Motion.open) { dialog = d }
+    }
+    func hide() { let b = back; back = nil; withAnimation(Motion.close) { dialog = b } }
+    /// O álbum que recebe os comandos do menu. Com uma janela aberta por cima, nenhum.
+    var live: Editor? { dialog == nil && !splash ? editor : nil }
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+    private var monitors: [Any] = []
+    @MainActor static weak var window: NSWindow?
+    func applicationWillFinishLaunching(_ n: Notification) {
+        // As barras de rolagem flutuam: não empurram o conteúdo quando aparecem.
+        UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+    }
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        DispatchQueue.main.async {
+            // Lembra o tamanho da janela; na primeira vez, ocupa a tela.
+            guard let w = NSApp.windows.first(where: { $0.styleMask.contains(.resizable) }) else { return }
+            Delegate.window = w
+            if !w.setFrameUsingName("janela"), let s = w.screen ?? NSScreen.main { w.setFrame(s.visibleFrame, display: true) }
+            w.setFrameAutosaveName("janela")
+        }
+        #if ROTEIRO
+        if Files.test != nil { Task { @MainActor in await Script.run() } } else if Motion.slow > 1 { Task { @MainActor in await Script.slowly() } }
+        #endif
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { Keys.handle(e) ? nil : e } } as Any)
+        // Se o sistema interromper um arrasto no meio, ele não fica preso na tela.
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { e in DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { if DragState.shared.on, NSEvent.pressedMouseButtons & 1 == 0 { DragState.shared.cancel() } } }; return e } as Any)
+        let ws = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] { ws.addObserver(forName: n, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Disk.shared.tick += 1; AppModel.shared.editor?.check() } } }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { AppModel.shared.editor?.check() } }
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in MainActor.assumeIsolated { Keys.wheel(e) ? nil : e } } as Any)
+    }
+    func application(_ a: NSApplication, open urls: [URL]) { if let u = urls.first { MainActor.assumeIsolated { AppModel.shared.open(u) } } }
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard let e = AppModel.shared.editor, e.exporting else { return .terminateNow }
+            let a = NSAlert(); a.messageText = "Sair durante a exportação?"; a.informativeText = "As lâminas que já saíram ficam na pasta, mas o álbum estará incompleto."; a.addButton(withTitle: "Continuar exportando"); a.addButton(withTitle: "Sair")
+            return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+        }
+    }
+    func applicationWillTerminate(_ n: Notification) { MainActor.assumeIsolated { AppModel.shared.editor?.shut() } }
+}
+
+@MainActor enum Keys {
+    static func handle(_ ev: NSEvent) -> Bool {
+        let m = AppModel.shared
+        // Seletor de pasta, paleta de cores e avisos recebem as próprias teclas.
+        guard NSApp.modalWindow == nil, ev.window == nil || ev.window === Delegate.window else { return false }
+        if m.splash { m.splash = false; return !ev.modifierFlags.contains(.command) }
+        if ev.keyCode == 53 {
+            if DragState.shared.on { DragState.shared.cancel(); return true }
+            if m.dialog != nil { m.hide(); return true }
+            if let w = ev.window, w.firstResponder is NSText { w.makeFirstResponder(nil); return true }
+        }
+        guard m.dialog == nil, let e = m.editor, !(ev.window?.firstResponder is NSText), ev.window?.attachedSheet == nil else { return false }
+        let f = ev.modifierFlags.intersection([.command, .shift, .option, .control]), ch = ev.charactersIgnoringModifiers?.lowercased() ?? ""
+        if ev.keyCode == 53 {
+            if e.quickLook != nil { withAnimation(Motion.close) { e.quickLook = nil } }
+            else if e.libraryOpen { e.closeLibrary() }
+            else if e.panning != nil { withAnimation(Motion.dim) { e.panning = nil } }
+            else if e.mode != .montar { e.enter(.montar) }
+            else { withAnimation(Motion.dim) { e.selection = []; e.picked = []; e.textSelection = nil } }
+            return true
+        }
+        if f == .command, ev.keyCode == 126 { e.add(e.filtered.filter { e.picked.contains($0.id) }.map(\.id), to: e.active); return true }
+        guard f.isEmpty || f == .shift || f == .option else { return false }
+        if e.quickLook != nil { if ev.keyCode == 49 { withAnimation(Motion.close) { e.quickLook = nil } }; return true }
+        if e.mode == .editar, let s = e.current, [123, 124, 125, 126].contains(ev.keyCode) {
+            var r: [UUID: CGRect] = [:]
+            for i in s.items where e.selection.contains(i.id) { r[i.id] = i.rect }
+            for t in s.texts where t.id == e.textSelection { r[t.id] = t.rect }
+            if !r.isEmpty {
+                let d = (f == .shift ? 10 : 1) / CGFloat(e.spec.pixelHeight), x = ev.keyCode == 123 ? -d : ev.keyCode == 124 ? d : 0, y = ev.keyCode == 126 ? -d : ev.keyCode == 125 ? d : 0
+                e.setRects(r.mapValues { $0.offsetBy(dx: x, dy: y) }, key: "seta"); return true
+            }
+        }
+        switch ev.keyCode {
+        case 123: e.go(e.active - 1)
+        case 124: e.go(e.active + 1)
+        case 125: if e.mode == .montar { e.step(1) }
+        case 126: if e.mode == .montar { e.step(-1) }
+        case 36, 76: e.enter(e.mode == .editar ? .montar : .editar)
+        case 49:
+            if e.mode != .ver, let p = e.selectedItem?.photoID ?? e.picked.first, e.photoMap[p]?.phrase == nil { withAnimation(Motion.open) { e.quickLook = p } }
+            else { e.enter(e.mode == .ver ? .montar : .ver) }
+        case 51, 117:
+            if e.mode == .ver { return true }
+            if let t = e.textSelection { e.removeText(t) } else if !e.selection.isEmpty { e.remove(e.selection) } else { return false }
+        default:
+            guard e.mode == .montar else { return false }
+            switch ch {
+            case "q": e.stepPage(.left, -1)
+            case "a": e.stepPage(.left, 1)
+            case "w": e.stepPage(.right, -1)
+            case "s": e.stepPage(.right, 1)
+            case "l": e.libraryOpen ? e.closeLibrary() : e.openLibrary()
+            default: return false
+            }
+        }
+        return true
+    }
+
+    private static var sum: CGFloat = 0, rolled = Date.distantPast
+    static func wheel(_ ev: NSEvent) -> Bool {
+        let m = AppModel.shared
+        guard m.dialog == nil, !m.splash, let e = m.editor, e.quickLook == nil, ev.window === Delegate.window, let v = ev.window?.contentView, ev.window?.isMainWindow == true || ev.window?.isKeyWindow == true else { return false }
+        let p = CGPoint(x: ev.locationInWindow.x, y: v.bounds.height - ev.locationInWindow.y)
+        let k: CGFloat = ev.hasPreciseScrollingDeltas ? 1 : 12
+        let d = (abs(ev.scrollingDeltaX) > abs(ev.scrollingDeltaY) ? ev.scrollingDeltaX : ev.scrollingDeltaY) * k
+        if e.mode == .ver {
+            // Rolar passa as lâminas, uma de cada vez.
+            if ev.phase == .began || Date().timeIntervalSince(rolled) > 0.6 { sum = 0 }
+            sum += d; guard ev.momentumPhase.isEmpty, abs(sum) > 50, Date().timeIntervalSince(rolled) > 0.3 else { return true }
+            rolled = Date(); let n = e.active + (sum < 0 ? 1 : -1); sum = 0; if e.spreads.indices.contains(n) { e.go(n) }; return true
+        }
+        if e.mode == .montar, Geo.shared.canvas.contains(p) {
+            if e.panning != nil, let id = e.panning {
+                e.updateItem(id, key: "zoom") { $0.crop.scale = min(4, max(1, $0.crop.scale * (1 + min(0.05, max(-0.05, ev.scrollingDeltaY * k * 0.004))))) }; return true
+            }
+            if e.libraryOpen { return true }
+            e.wheel(-d * Prefs.shared.wheel / (Geo.CanvasMetrics(size: Geo.shared.canvas.size, W: e.spec.W, scroll: 0).sw + Geo.CanvasMetrics.gap)); return true
+        }
+        if e.mode == .montar, Geo.shared.timeline.contains(p) {
+            let t = Geo.TimelineMetrics(e), base = t.offset(e, Geo.shared.timeline.width) - e.timelineScroll, w = Geo.shared.timeline.width
+            e.timelineScroll = min(max(e.timelineScroll + d * Prefs.shared.wheel, w / 2 - t.width - base), w / 2 - base); return true
+        }
+        return false
+    }
+}
+
+@main struct LaminaApp: App {
+    @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+    @State private var m = AppModel.shared
+    var body: some Scene {
+        Window("Lâmina", id: "main") {
+            Root().frame(minWidth: 1120, minHeight: 700)
+        }
+        .windowStyle(.hiddenTitleBar).defaultSize(width: 1500, height: 940)
+        .commands {
+            CommandGroup(replacing: .appSettings) { Button("Preferências…") { m.show(.preferencias(.geral)) }.keyboardShortcut(",") }
+            CommandGroup(replacing: .newItem) {
+                Button("Novo projeto…") { m.show(.novo) }.keyboardShortcut("n")
+                Button("Abrir…") { m.pickProject() }.keyboardShortcut("o")
+                Divider()
+                Button("Importar fotos…") { m.editor?.pickFiles() }.keyboardShortcut("i").disabled(m.editor == nil)
+                Button("Exportar…") { m.show(.exportar) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(m.editor?.spreads.isEmpty ?? true)
+                Divider()
+                Button("Voltar aos projetos") { m.close() }.keyboardShortcut("w").disabled(m.editor == nil)
+            }
+            CommandGroup(replacing: .saveItem) { Button("Salvar agora") { m.editor?.saveNow(); m.editor?.say("Projeto salvo.") }.keyboardShortcut("s").disabled(m.editor == nil) }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Desfazer") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.undo() } else { m.live?.undo() } }.keyboardShortcut("z")
+                Button("Refazer") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.redo() } else { m.live?.redo() } }.keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+            CommandGroup(replacing: .textEditing) {
+                Button("Selecionar todas as fotos") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.selectAll(nil) } else if let e = m.live { e.picked = Set(e.filtered.map(\.id)) } }.keyboardShortcut("a")
+                Button("Copiar nomes das fotos usadas") {
+                    guard let e = m.editor else { return }
+                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.shots.filter { e.useCount[$0.id] != nil }.map(\.name).joined(separator: ", "), forType: .string); e.say("Nomes copiados. Cole na busca do Lightroom.")
+                }.disabled(m.editor == nil)
+            }
+            CommandMenu("Lâmina") {
+                Button("Biblioteca de layouts") { m.live.map { $0.libraryOpen ? $0.closeLibrary() : $0.openLibrary() } }.keyboardShortcut("l")
+                Button("Duplicar") { m.live.map { $0.duplicate($0.active) } }.keyboardShortcut("d")
+                Button("Lâmina em branco depois desta") { m.live.map { $0.blankSpread(at: $0.active + 1) } }
+                Divider()
+                Button("Montagem automática…") { m.show(.montagem) }.keyboardShortcut("r").disabled(m.editor == nil)
+                Divider()
+                Button("Apagar lâmina") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.deleteToBeginningOfLine(nil) } else if let e = m.live, e.mode != .ver { e.removeSpread(e.active) } }.keyboardShortcut(.delete)
+            }
+            CommandGroup(before: .toolbar) {
+                Picker("Tema", selection: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) { ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) } }
+                Button("Mostrar ou esconder fotos") { withAnimation(Motion.move) { m.editor?.showBrowser.toggle() } }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button("Mostrar ou esconder painel") { withAnimation(Motion.move) { m.editor?.showInspector.toggle() } }.keyboardShortcut("2", modifiers: [.command, .option])
+            }
+        }
+    }
+}
+
+struct Root: View {
+    @State private var m = AppModel.shared
+    @State private var dropOver = false
+    var body: some View {
+        ZStack {
+            Mira.bg
+            if let e = m.editor { EditorView(e: e).id(ObjectIdentifier(e)).transition(.opacity) } else { HomeView().transition(.opacity) }
+            if let d = m.dialog {
+                Mira.veil.onTapGesture { m.hide() }.transition(.opacity)
+                Group {
+                    switch d {
+                    case .novo: NewDialog()
+                    case .exportar: if let e = m.editor { ExportDialog(e: e) }
+                    case .montagem: if let e = m.editor { AssemblyDialog(e: e) }
+                    case .preferencias(let t): PrefsDialog(tab: t)
+                    }
+                }.transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+            if m.splash { Splash { m.splash = false }.zIndex(10) }
+            if dropOver { RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.red, lineWidth: 2).padding(6).allowsHitTesting(false).transition(.opacity) }
+        }
+        .coordinateSpace(.named("root")).ignoresSafeArea()
+        .preferredColorScheme(ThemeStore.shared.theme == .claro ? .light : .dark).tint(Mira.t1)
+        .dropDestination(for: URL.self) { urls, _ in
+            if let p = urls.first(where: { $0.pathExtension == "lamina" }) { m.open(p); return true }
+            guard let e = m.editor else { m.show(.novo); return false }
+            e.addFiles(urls); return true
+        } isTargeted: { v in withAnimation(Motion.dim) { dropOver = v } }
+        .alert("Algo não deu certo", isPresented: Binding(get: { m.problem != nil || m.editor?.problem != nil }, set: { if !$0 { m.problem = nil; m.editor?.problem = nil } })) { Button("Entendi") {} } message: { Text(m.problem ?? m.editor?.problem ?? "") }
+        .alert("Recuperar este projeto?", isPresented: Binding(get: { m.rescue != nil }, set: { if !$0 { m.rescue = nil } })) { [r = m.rescue] in Button("Recuperar") { m.rescue = r; m.acceptRescue() }; Button("Cancelar", role: .cancel) { m.rescue = nil } } message: { Text(m.rescueText) }
+    }
+}
+
+extension View {
+    /// Guarda a posição da área na janela, para o arrasto saber onde está.
+    func track(_ k: ReferenceWritableKeyPath<Geo, CGRect>) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { Geo.shared[keyPath: k] = $0 }
+    }
+}

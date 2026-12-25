@@ -1,0 +1,389 @@
+import SwiftUI
+import LaminaCore
+
+struct EditorView: View {
+    @Bindable var e: Editor
+    @State private var drag = DragState.shared
+    @AppStorage("alturaFotos") private var browserH = 250.0
+    @State private var startH: Double?
+    @AppStorage("larguraPainel") private var panelW = 280.0
+    @State private var startW: Double?
+    @State private var room = CGSize(width: 1500, height: 940)
+    /// O painel e a galeria nunca tomam o espaço das lâminas nem espremem os botões.
+    private var sideW: CGFloat { min(CGFloat(panelW), max(240, room.width - 840)) }
+    private var galleryH: CGFloat { min(CGFloat(browserH), max(120, room.height - 420)) }
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                TopBar(e: e)
+                switch e.mode {
+                case .ver: Viewer(e: e).transition(.opacity)
+                case .montar, .editar:
+                    Tools(e: e)
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            if e.mode == .montar {
+                                if e.libraryOpen { LibraryDrawer(e: e).transition(.move(edge: .top)).zIndex(1) }
+                                SpreadCanvas(e: e).track(\.canvas)
+                                Rectangle().fill(Mira.line).frame(height: 1)
+                                Timeline(e: e).frame(height: 88).track(\.timeline)
+                            } else { FreeEdit(e: e).transition(.opacity) }
+                            if e.showBrowser, !e.libraryOpen {
+                                grip
+                                Browser(e: e).frame(height: galleryH).track(\.browser).transition(.move(edge: .bottom))
+                            }
+                        }.clipped()
+                        if e.showInspector {
+                            side
+                            Inspector(e: e, width: sideW).frame(width: sideW).transition(.move(edge: .trailing))
+                        }
+                    }.clipped()
+                }
+            }
+            if drag.on { DragGhost(e: e, drag: drag) }
+            if let q = e.quickLook, let p = e.photoMap[q] { QuickLook(p: p) { withAnimation(Motion.close) { e.quickLook = nil } }.transition(.opacity) }
+        }.background(Mira.bg).onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+    }
+
+    /// Puxe para deixar o painel mais largo ou mais estreito.
+    private var side: some View {
+        Rectangle().fill(Mira.line).frame(width: 1).overlay { Rectangle().fill(.clear).frame(width: 11).contentShape(Rectangle()).pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { d in let s = startW ?? sideW; startW = s; panelW = min(max(s - d.translation.width, 240), max(240, min(520, room.width - 840))) }.onEnded { _ in startW = nil }) }.zIndex(3)
+    }
+
+    private var grip: some View {
+        Rectangle().fill(Mira.line).frame(height: 1).overlay { Rectangle().fill(.clear).frame(height: 9).contentShape(Rectangle()).pointerStyle(.rowResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { d in let s = startH ?? galleryH; startH = s; browserH = min(max(s - d.translation.height, 120), max(120, min(460, room.height - 420))) }.onEnded { _ in startH = nil }) }.zIndex(2)
+    }
+}
+
+struct TopBar: View {
+    @Bindable var e: Editor
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                HStack(spacing: 10) {
+                    IconButton(icon: "chevron.left", name: "Projetos", key: "⌘W", framed: false) { AppModel.shared.close() }
+                    Text(e.project.name).font(.ui(16, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.tail).frame(width: 250, alignment: .leading).help(e.project.name)
+                    Spacer(minLength: 0)
+                    if let t = e.task { TaskBox(t: t) { e.cancel() }.transition(.opacity) }
+                    Button("Exportar") { AppModel.shared.show(.exportar) }.buttonStyle(MainButton(width: 96)).disabled(e.spreads.isEmpty || e.task != nil).help("⇧⌘E").measured("Exportar")
+                }.padding(.leading, 74).padding(.trailing, 14)
+                // No meio exato da janela.
+                Seg(items: [(Mode.montar, "Montar"), (.editar, "Editar"), (.ver, "Ver")], value: Binding(get: { e.mode }, set: { e.enter($0) })).measured("modos")
+            }.frame(height: 45)
+            Knurl()
+        }.background { Mira.panel.titleBar() }
+    }
+}
+
+/// Mostrador de tarefa longa. Tem sempre o mesmo tamanho.
+struct TaskBox: View {
+    var t: TaskState, stop: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(t.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).frame(width: 84, alignment: .leading)
+            ZStack(alignment: .leading) { Rectangle().fill(Mira.line2); Rectangle().fill(Mira.t1).frame(width: 64 * (t.total > 0 ? min(1, CGFloat(t.done) / CGFloat(t.total)) : 0)) }.frame(width: 64, height: 3).animation(Motion.move, value: t.done)
+            Text("\(t.done)/\(t.total)").font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).minimumScaleFactor(0.7).frame(width: 66, alignment: .trailing)
+            IconButton(icon: "xmark", name: "Cancelar", framed: false, action: stop)
+        }.padding(.leading, 12).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).measured("tarefa")
+    }
+}
+
+struct Tools: View {
+    @Bindable var e: Editor
+    private var status: String {
+        let f = "\(num(e.usedShots))/\(num(e.shots.count)) fotos"
+        return e.active < e.spreads.count ? "Lâmina \(e.active + 1) de \(e.spreads.count)   \(f)" : e.spreads.isEmpty ? "\(num(e.shots.count)) fotos" : "\(e.spreads.count) lâminas   \(f)"
+    }
+    @State private var drag = DragState.shared
+    private static let left: CGFloat = 424, right: CGFloat = 64
+    var body: some View {
+        let has = e.current?.items.isEmpty == false
+        GeometryReader { g in
+            // O mostrador fica no meio da janela quando cabe. O tamanho dele só depende da janela, nunca do texto.
+            let room = g.size.width - 28, centered = room - 2 * Self.left - 16 >= 300, box = min(460, centered ? room - 2 * Self.left - 16 : room - Self.left - Self.right - 16)
+            ZStack {
+                HStack(spacing: 8) {
+                    IconButton(icon: "arrow.uturn.backward", name: "Desfazer", key: "⌘Z") { e.undo() }.disabled(!e.canUndo)
+                    IconButton(icon: "arrow.uturn.forward", name: "Refazer", key: "⇧⌘Z") { e.redo() }.disabled(!e.canRedo)
+                    Rectangle().fill(Mira.line2).frame(width: 1, height: 18)
+                    if e.mode == .montar {
+                        HStack(spacing: 0) {
+                            IconButton(icon: "chevron.left", name: "Layout anterior", key: "↑", framed: false) { e.step(-1) }
+                            Button { e.libraryOpen ? e.closeLibrary() : e.openLibrary() } label: { HStack(spacing: 7) { Image(systemName: "rectangle.split.2x1").font(.system(size: 12)); Text("Layouts") }.font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.faint).frame(width: 82, height: Size.control).contentShape(Rectangle()) }.buttonStyle(.plain).help("L")
+                            IconButton(icon: "chevron.right", name: "Próximo layout", key: "↓", framed: false) { e.step(1) }
+                        }.background(RoundedRectangle(cornerRadius: 6).fill(e.libraryOpen ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(e.libraryOpen ? Mira.t1 : Mira.line2)).disabled(!has).measured("Layouts")
+                        Button { AppModel.shared.show(.montagem) } label: { HStack(spacing: 7) { Image(systemName: "sparkle").font(.system(size: 11)); Text("Montagem automática") } }.buttonStyle(PlainButton(width: 172)).disabled(e.shots.isEmpty).help("Distribui as fotos em lâminas, separando os momentos  ⌘R").measured("Montagem automática")
+                    } else {
+                        Button { e.addText() } label: { HStack(spacing: 7) { Image(systemName: "textformat").font(.system(size: 12)); Text("Texto") } }.buttonStyle(PlainButton(width: 82)).disabled(e.current == nil)
+                        IconButton(icon: "square.3.layers.3d.top.filled", name: "Trazer para a frente") { e.arrange(front: true) }.disabled(e.selection.count != 1)
+                        IconButton(icon: "square.3.layers.3d.bottom.filled", name: "Enviar para trás") { e.arrange(front: false) }.disabled(e.selection.count != 1)
+                        Button("Salvar layout") { e.saveLayout() }.buttonStyle(PlainButton(width: 110)).disabled(!has)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                display.frame(width: box).measured("mostrador").offset(x: centered ? 0 : room / 2 - Self.right - 8 - box / 2)
+                HStack(spacing: 8) {
+                    IconButton(icon: "rectangle.bottomthird.inset.filled", name: "Fotos", key: "⌥⌘1", on: e.showBrowser) { withAnimation(Motion.move) { e.showBrowser.toggle() } }
+                    IconButton(icon: "sidebar.right", name: "Painel", key: "⌥⌘2", on: e.showInspector) { withAnimation(Motion.move) { e.showInspector.toggle() } }
+                }.frame(maxWidth: .infinity, alignment: .trailing)
+            }.padding(.horizontal, 14).frame(width: g.size.width, height: g.size.height)
+        }.frame(height: 42).background(Mira.panel).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
+    }
+    /// Diz o que vai acontecer antes de soltar, o último aviso ou, em repouso, onde a pessoa está.
+    private var display: some View {
+        let text = drag.text ?? e.message ?? (e.unsaved ? "Guardado só neste Mac. Aguardando o disco do projeto." : nil)
+        return Text(text ?? status).font(text == nil ? .mono(11.5) : .ui(12, .medium)).foregroundStyle(text == nil ? Mira.t2 : Mira.t1).lineLimit(1).minimumScaleFactor(0.8).help(text ?? "")
+            .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+    }
+}
+
+// MARK: Lâminas
+
+/// Uma foto dentro do quadro dela. Tamanho, posição e corte se movem juntos.
+struct FramedPhoto: View {
+    let photo: Photo?
+    let item: Item
+    let scale: CGFloat
+    var tier = ImageLoader.Tier.preview
+    let spec: AlbumSpec
+    var body: some View {
+        let s = CGSize(width: item.rect.width * scale, height: item.rect.height * scale), rad = spec.units(pt: item.radiusPt ?? 0) * scale
+        ZStack {
+            if let q = photo?.phrase { PhraseView(phrase: q, pt: spec.units(pt: 1) * scale) } else if let p = photo {
+                let f = PhotoFit(frame: s, aspect: p.aspect, crop: item.crop, subject: p.subject)
+                PhotoImage(path: p.path, tier: tier, tone: item.tone).frame(width: f.size.width, height: f.size.height).rotationEffect(.degrees(item.crop.angle)).offset(f.offset)
+            } else { Mira.pbg }
+        }.frame(width: s.width, height: s.height).clipShape(RoundedRectangle(cornerRadius: min(rad, s.width / 2, s.height / 2))).opacity(item.opacity)
+            .overlay { if item.borderPt > 0 { RoundedRectangle(cornerRadius: min(rad, s.width / 2, s.height / 2)).strokeBorder(Color(hex: item.borderHex), lineWidth: max(0.5, spec.units(pt: item.borderPt) * scale)) } }
+    }
+}
+
+struct TextView: View {
+    var t: TextItem, spec: AlbumSpec, scale: CGFloat
+    var body: some View {
+        Text(AttributedString(Exporter.attributed(t, size: spec.units(pt: t.sizePt) * scale))).multilineTextAlignment(t.align == .left ? .leading : t.align == .right ? .trailing : .center)
+            .frame(width: t.rect.width * scale, height: t.rect.height * scale, alignment: t.align == .left ? .topLeading : t.align == .right ? .topTrailing : .top).clipped()
+    }
+}
+
+/// O papel com o fundo, as fotos e os textos, sem nenhum controle. Serve para todas as telas.
+struct Paper<Over: View>: View {
+    var e: Editor, s: Spread, height: CGFloat, tier: ImageLoader.Tier = .preview
+    var dimmed: (Item) -> Bool = { _ in false }
+    @ViewBuilder var over: (Item) -> Over
+    var body: some View {
+        let W = e.spec.W * height
+        ZStack(alignment: .topLeading) {
+            Color(hex: s.backgroundHex ?? e.spec.backgroundHex)
+            if let b = s.backgroundPhoto, let p = e.photoMap[b] {
+                let f = PhotoFit(frame: CGSize(width: W, height: height), aspect: p.aspect, crop: Crop())
+                PhotoImage(path: p.path, tier: tier).frame(width: f.size.width, height: f.size.height).offset(f.offset).frame(width: W, height: height).clipped().opacity(s.backgroundOpacity)
+            }
+            ForEach(s.items) { it in
+                FramedPhoto(photo: e.photoMap[it.photoID], item: it, scale: height, tier: tier, spec: e.spec)
+                    .opacity(dimmed(it) ? 0.25 : 1).overlay { over(it) }
+                    .position(x: it.rect.midX * height, y: it.rect.midY * height).transition(.scale(scale: 0.94).combined(with: .opacity))
+            }
+            ForEach(s.texts) { t in TextView(t: t, spec: e.spec, scale: height).position(x: t.rect.midX * height, y: t.rect.midY * height).allowsHitTesting(false) }
+            Rectangle().fill(.black.opacity(0.10)).frame(width: 1, height: height).position(x: W / 2, y: height / 2).allowsHitTesting(false)
+        }.frame(width: W, height: height).clipped()
+    }
+}
+extension Paper where Over == EmptyView { init(e: Editor, s: Spread, height: CGFloat, tier: ImageLoader.Tier = .preview) { self.init(e: e, s: s, height: height, tier: tier, dimmed: { _ in false }, over: { _ in EmptyView() }) } }
+
+struct SpreadCanvas: View {
+    var e: Editor
+    var body: some View {
+        GeometryReader { g in
+            let m = Geo.CanvasMetrics(size: g.size, W: e.spec.W, scroll: e.scroll)
+            ZStack(alignment: .topLeading) {
+                (e.libraryOpen ? Mira.lcd : Mira.bg).contentShape(Rectangle()).onTapGesture { if e.libraryOpen { e.closeLibrary() } else { withAnimation(Motion.dim) { e.selection = []; e.panning = nil } } }
+                ForEach(Array(e.spreads.enumerated()), id: \.element.id) { i, s in
+                    if abs(CGFloat(i) - e.scroll) < 2.6 {
+                        SpreadCard(e: e, i: i, h: m.sh).position(x: m.x(i) + m.sw / 2, y: m.top + m.sh / 2 + 13)
+                            .opacity(e.libraryOpen && i != e.active ? 0.25 : 1).transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                }
+                EmptyCard(e: e).frame(width: m.sw, height: m.sh).position(x: m.x(e.spreads.count) + m.sw / 2, y: m.top + m.sh / 2).opacity(e.libraryOpen ? 0 : 1)
+                InsertMark(e: e, m: m)
+            }.frame(width: g.size.width, height: g.size.height).clipped()
+        }
+    }
+}
+
+/// Traço vermelho entre as lâminas, onde a nova vai nascer.
+struct InsertMark: View {
+    var e: Editor, m: Geo.CanvasMetrics
+    @State private var drag = DragState.shared
+    var body: some View {
+        if case .newSpread(let i)? = drag.target, i < e.spreads.count || e.active != e.spreads.count {
+            RoundedRectangle(cornerRadius: 1.5).fill(Mira.red).frame(width: 3, height: m.sh * 0.7).position(x: m.x(i) - Geo.CanvasMetrics.gap / 2, y: m.top + m.sh / 2).transition(.opacity).allowsHitTesting(false)
+        }
+    }
+}
+
+struct EmptyCard: View {
+    var e: Editor
+    @State private var drag = DragState.shared
+    var body: some View {
+        let hot = drag.target == .newSpread(e.spreads.count)
+        ZStack {
+            RoundedRectangle(cornerRadius: 4).strokeBorder(hot ? Mira.red : Mira.line2, style: StrokeStyle(lineWidth: hot ? 2 : 1, dash: [6, 5]))
+            if e.shots.isEmpty {
+                VStack(spacing: 14) {
+                    Text("Arraste as fotos ou uma pasta para cá").font(.ui(13)).foregroundStyle(Mira.mute)
+                    Button("Escolher fotos") { e.pickFiles() }.buttonStyle(PlainButton())
+                }
+            } else {
+                VStack(spacing: 14) {
+                    Text("Solte aqui as fotos da próxima lâmina").font(.ui(13)).foregroundStyle(hot ? Mira.t1 : Mira.mute)
+                    if e.spreads.isEmpty { Button("Montagem automática") { AppModel.shared.show(.montagem) }.buttonStyle(PlainButton()) }
+                }
+            }
+        }.contentShape(Rectangle()).onTapGesture { e.go(e.spreads.count) }
+    }
+}
+
+struct SpreadCard: View {
+    var e: Editor, i: Int, h: CGFloat
+    @State private var drag = DragState.shared
+    @State private var over = false
+    var body: some View {
+        if e.spreads.indices.contains(i) { card }
+    }
+    private var card: some View {
+        let s = e.shown(i), on = i == e.active, W = e.spec.W * h
+        let addHere = drag.target == .spread(i), bgHere = drag.target == .background(i)
+        return VStack(spacing: 0) {
+            Paper(e: e, s: s, height: h, dimmed: { it in
+                if addHere || bgHere { return true }
+                if case .slot(let id)? = drag.target { return id == it.id }
+                return false
+            }) { it in ItemOverlay(e: e, i: i, it: it, h: h) }
+                .overlay(alignment: .bottom) { if drag.on, drag.photos.count == 1, drag.source == .browser, on, e.photoMap[drag.photos[0]]?.phrase == nil { spot(bgHere) } }
+                .contentShape(Rectangle())
+                .onTapGesture { p in
+                    if NSApp.currentEvent?.clickCount == 2 { e.go(i); e.enter(.editar); return }
+                    if !on { e.go(i) } else { withAnimation(Motion.dim) { e.selection = []; e.panning = nil } }
+                    if e.libraryOpen { e.closeLibrary() }
+                }
+                .contextMenu { menu }
+            HStack(spacing: 4) {
+                Text("\(i * 2 + 1)–\(i * 2 + 2)").font(.mono(11)).foregroundStyle(on ? Mira.t2 : Mira.dim).accessibilityLabel("Páginas \(i * 2 + 1) e \(i * 2 + 2)")
+                Spacer()
+                if over, !e.libraryOpen {
+                    IconButton(icon: "plus.square.on.square", name: "Duplicar", key: "⌘D", framed: false) { e.duplicate(i) }
+                    IconButton(icon: "trash", name: "Apagar a lâmina", key: "⌘⌫", framed: false) { e.removeSpread(i) }
+                }
+            }.frame(width: W, height: 26)
+        }.onHover { v in withAnimation(Motion.hover) { over = v } }
+    }
+    private func spot(_ hot: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 4).fill(hot ? Mira.red : Color(hex: 0x141413).opacity(0.75)).frame(width: 40, height: 22)
+            .overlay { Image(systemName: "photo.on.rectangle").font(.system(size: 11)).foregroundStyle(.white) }.padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
+    }
+    @ViewBuilder private var menu: some View {
+        Button("Ver layouts") { e.go(i); e.openLibrary() }
+        Button("Duplicar") { e.duplicate(i) }
+        Button("Lâmina em branco depois desta") { e.blankSpread(at: i + 1) }
+        if i + 1 < e.spreads.count { Button("Juntar com a próxima") { e.join(i) } }
+        if e.spreads.indices.contains(i), e.spreads[i].backgroundPhoto != nil { Button("Tirar a foto de fundo") { e.setBackground(nil, i) } }
+        Divider()
+        Button("Apagar a lâmina") { e.removeSpread(i) }
+    }
+}
+
+/// Seleção, arrasto e enquadramento em cima de cada foto da lâmina.
+struct ItemOverlay: View {
+    var e: Editor, i: Int, it: Item, h: CGFloat
+    @State private var drag = DragState.shared
+    @State private var start: Crop?
+    var body: some View {
+        let sel = e.selection.contains(it.id), pan = e.panning == it.id, isPhrase = e.photoMap[it.photoID]?.phrase != nil
+        ZStack {
+            Rectangle().fill(.clear).contentShape(Rectangle())
+            if !isPhrase, Prefs.shared.thirds == 1 || pan && Prefs.shared.thirds == 0 { Thirds() }
+            if sel || pan { Rectangle().strokeBorder(Mira.red, lineWidth: pan ? 3 : 2) }
+            if e.enlargement(it) > Prefs.shared.limit, h > 160 {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.white).padding(4).background(RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.6)))
+                    .help("Ampliada a \(Int(e.enlargement(it)))%. Pode perder nitidez no papel.").frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(5)
+            }
+        }
+        .pointerStyle(pan ? .grabIdle : nil)
+        .onTapGesture {
+            if e.libraryOpen { e.closeLibrary(); return }
+            if i != e.active { e.go(i) }
+            if NSApp.currentEvent?.clickCount == 2, isPhrase { e.selection = [it.id]; e.editPhrase(it.photoID); return }
+            if NSApp.currentEvent?.clickCount == 2 { withAnimation(Motion.dim) { e.selection = [it.id]; e.panning = it.id }; e.say("Arraste para enquadrar, role para aproximar. Esc termina."); return }
+            withAnimation(Motion.dim) {
+                e.panning = e.panning == it.id ? it.id : nil; e.textSelection = nil; e.picked = []
+                if Mods.now.contains(.command) || Mods.now.contains(.shift) { if e.selection.remove(it.id) == nil { e.selection.insert(it.id) } } else { e.selection = [it.id] }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("root")).onChanged { d in
+            if pan, let p = e.photoMap[it.photoID] {
+                let c = start ?? it.crop; start = c
+                let f = PhotoFit(frame: CGSize(width: it.rect.width * h, height: it.rect.height * h), aspect: p.aspect, crop: c, subject: p.subject)
+                e.updateItem(it.id, key: "pan") { $0.crop = f.dragged(by: d.translation, crop: c) }; return
+            }
+            guard !e.libraryOpen else { return }
+            if !drag.on, start == nil {
+                let ids = sel ? e.spreads.flatMap(\.items).filter { e.selection.contains($0.id) } : [it]
+                drag.start(photos: ids.map(\.photoID), items: ids.map(\.id), source: .album)
+            }
+            if drag.on { drag.moved(d.location, e) }
+        }.onEnded { _ in if start != nil { start = nil; e.endGesture() } else if drag.on { drag.drop(e) } })
+        .contextMenu {
+            if isPhrase { Button("Editar a frase") { e.selection = [it.id]; e.editPhrase(it.photoID) }; Divider(); Button("Tirar da lâmina") { e.remove([it.id]) } } else {
+            Button("Enquadrar") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.panning = it.id }
+            Button("Enquadramento automático") { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } }
+            Button("Ver a foto grande") { withAnimation(Motion.open) { e.quickLook = it.photoID } }
+            Button("Usar como fundo da lâmina") { let p = it.photoID; e.remove([it.id]); if e.spreads.indices.contains(i) { e.setBackground(p, i) } }
+            Button("Mostrar no Finder") { if let p = e.photoMap[it.photoID] { NSWorkspace.shared.activateFileViewerSelecting([p.url]) } }
+            Divider()
+            Button("Tirar da lâmina") { e.remove(e.selection.contains(it.id) ? e.selection : [it.id]) }
+            }
+        }
+        .accessibilityElement().accessibilityLabel(e.photoMap[it.photoID]?.name ?? "Foto").accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+struct Thirds: View {
+    var body: some View {
+        Canvas { c, s in
+            var p = Path()
+            for k in 1...2 { let x = s.width * CGFloat(k) / 3, y = s.height * CGFloat(k) / 3; p.move(to: .init(x: x, y: 0)); p.addLine(to: .init(x: x, y: s.height)); p.move(to: .init(x: 0, y: y)); p.addLine(to: .init(x: s.width, y: y)) }
+            c.stroke(p, with: .color(.white.opacity(0.6)), lineWidth: 0.8)
+        }.allowsHitTesting(false)
+    }
+}
+
+/// As fotos que seguem o mouse durante o arrasto.
+struct DragGhost: View {
+    var e: Editor, drag: DragState
+    var body: some View {
+        ZStack {
+            ForEach(Array(drag.photos.prefix(3).enumerated().reversed()), id: \.element) { k, id in
+                if let p = e.photoMap[id] {
+                    let h: CGFloat = p.aspect > 1 ? 66 : 92
+                    Thumb(p: p).frame(width: h * p.aspect, height: h).overlay(Rectangle().strokeBorder(.white, lineWidth: 1.5)).rotationEffect(.degrees(Double(k) * 4)).offset(x: CGFloat(k) * 7, y: CGFloat(k) * 4)
+                }
+            }
+            if drag.photos.count > 1 { Text("\(drag.photos.count)").font(.mono(11, .medium)).foregroundStyle(.white).padding(.horizontal, 6).frame(height: 18).background(RoundedRectangle(cornerRadius: 4).fill(Mira.red)).offset(x: 46, y: -40) }
+        }.opacity(0.82).position(x: drag.at.x + 18, y: drag.at.y + 14).allowsHitTesting(false)
+    }
+}
+
+struct QuickLook: View {
+    var p: Photo, close: () -> Void
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.92)
+            PhotoImage(path: p.path, tier: .large).aspectRatio(p.aspect, contentMode: .fit).padding(.horizontal, 40).padding(.top, 60).padding(.bottom, 56).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("\(p.name)   \(p.width) × \(p.height)").font(.mono(11)).foregroundStyle(Color(hex: 0xA9A59C)).padding(.bottom, 22)
+        }.onTapGesture(perform: close)
+    }
+}
+
