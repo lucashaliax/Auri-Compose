@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 swift build -c release --arch arm64
 BIN="$(swift build -c release --arch arm64 --show-bin-path)/Compose"
 APP="Auri Compose.app"
+# Começa do zero: resto de uma montagem interrompida estraga a assinatura.
+rm -rf "Auri Compose.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fontes"
 cp "$BIN" "$APP/Contents/MacOS/Auri Compose"
 cp Info.plist "$APP/Contents/Info.plist"
