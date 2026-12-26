@@ -1,13 +1,13 @@
 import Testing
 import Foundation
 import AppKit
-@testable import LaminaCore
+@testable import ComposeCore
 
-let saida = FileManager.default.temporaryDirectory.appendingPathComponent("lamina-testes")
+let saida = FileManager.default.temporaryDirectory.appendingPathComponent("compose-testes")
 let base = saida
 func projeto() -> Project {
     var p = Project(name: "Teste", spec: album)
-    p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo)
+    p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).compactMap(Reader.photo)
     var i = 0
     for n in [1, 4, 3, 6, 5] {
         var s = Spread(); let f = Array(p.photos[i..<(i + n)]); i += n

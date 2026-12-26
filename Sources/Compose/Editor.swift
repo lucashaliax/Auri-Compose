@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import LaminaCore
+import ComposeCore
 
 enum Mode: Hashable { case montar, editar, ver }
 enum DialogKind: Equatable { case novo, exportar, montagem, versoes, limpar, preferencias(PrefTab) }

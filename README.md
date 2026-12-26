@@ -6,8 +6,8 @@ Swift nativo, só para Mac com chip Apple, macOS 15 ou mais novo. Segue a lingua
 
 ## Pastas
 
-- `Sources/LaminaCore`: o motor. Layouts, momentos, frases, leitura das fotos, gravação segura e exportação.
-- `Sources/Lamina`: as telas.
+- `Sources/ComposeCore`: o motor. Layouts, momentos, frases, leitura das fotos, gravação segura e exportação.
+- `Sources/Compose`: as telas.
 - `Tests`: testes do motor. `BreakTests.swift` estraga arquivos e discos de propósito.
 - `Recursos`: ícone e fontes, com as licenças.
 - `extras`: geradores do ícone e das fotos de teste.
@@ -20,11 +20,11 @@ Swift nativo, só para Mac com chip Apple, macOS 15 ou mais novo. Segue a lingua
 ./testar.sh          # usa o app sozinho, confere cada passo e fotografa as telas
 ```
 
-Outras provas do app: `LAMINA_PROVA=dados`, `LAMINA_PROVA=peso` e `LAMINA_PROVA=queda` antes de `./testar.sh`.
+Outras provas do app: `COMPOSE_PROVA=dados`, `COMPOSE_PROVA=peso` e `COMPOSE_PROVA=queda` antes de `./testar.sh`.
 
 ## Nomes
 
-O app nasceu como Lâmina. Por dentro, os módulos e a identificação `com.lucashenrique.lamina` ficaram com esse nome, para as preferências e permissões de quem já usa não se perderem. Projetos novos são `.acp`; os `.lamina` continuam abrindo.
+O app nasceu como Lâmina. Por dentro, a identificação `com.lucashenrique.lamina` e a pasta de cópias de segurança ficaram com esse nome, para as preferências e permissões de quem já usa não se perderem. Projetos novos são `.acp`; os `.lamina` continuam abrindo.
 
 ## Regras
 

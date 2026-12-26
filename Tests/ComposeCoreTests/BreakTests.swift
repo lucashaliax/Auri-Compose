@@ -1,11 +1,11 @@
 import Testing
 import Foundation
 import AppKit
-@testable import LaminaCore
+@testable import ComposeCore
 
 // Estraga tudo de propósito: arquivos cortados, bytes trocados, fotos esquisitas e discos que falham.
 
-let ruim = FileManager.default.temporaryDirectory.appendingPathComponent("lamina-ruim-\(ProcessInfo.processInfo.processIdentifier)")
+let ruim = FileManager.default.temporaryDirectory.appendingPathComponent("compose-ruim-\(ProcessInfo.processInfo.processIdentifier)")
 struct Sorte: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s } }
 func pasta(_ n: String) -> URL { let u = ruim.appendingPathComponent(n); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
 
@@ -86,7 +86,7 @@ func lamina(_ f: [Photo]) -> Project {
 }
 
 @Test func fotoCortadaEAvisada() throws {
-    let d = pasta("cortada"), u = d.appendingPathComponent("foto.jpg"); try FileManager.default.copyItem(at: Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)])[0], to: u)
+    let d = pasta("cortada"), u = d.appendingPathComponent("foto.jpg"); try FileManager.default.copyItem(at: Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)])[0], to: u)
     let f = Reader.photo(u)!, bom = try Data(contentsOf: u); #expect(Reader.complete(u))
     for k in [0.3, 0.6, 0.95] {
         try bom.prefix(Int(Double(bom.count) * k)).write(to: u); #expect(!Reader.complete(u))

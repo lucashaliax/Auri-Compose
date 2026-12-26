@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 /// Uma lâmina virando. `lo` é a da esquerda e `hi` a que vem depois; a mesma folha dura leva as duas metades, frente e verso.
 struct Turn: Identifiable, Equatable {
@@ -77,7 +77,7 @@ struct Leaf: View {
             .onAppear {
                 #if ROTEIRO
                 // Folha congelada num ponto do giro, para olhar.
-                if let p = ProcessInfo.processInfo.environment["LAMINA_PARADA"]?.split(separator: ",").compactMap({ Double($0) }), !p.isEmpty { q = p[min(k, p.count - 1)]; return }
+                if let p = ProcessInfo.processInfo.environment["COMPOSE_PARADA"]?.split(separator: ",").compactMap({ Double($0) }), !p.isEmpty { q = p[min(k, p.count - 1)]; return }
                 #endif
                 withAnimation(.timingCurve(0.42, 0.02, 0.28, 1, duration: Leaf.time)) { q = t.forward ? 1 : 0 } completion: { done() }
             }
@@ -164,7 +164,7 @@ struct Shade: ViewModifier {
         content.modifier(Cast(q: q, right: right)).onChange(of: turns) { old, new in
             guard let t = new.last, t.id != old.last?.id else { return }
             #if ROTEIRO
-            if let p = ProcessInfo.processInfo.environment["LAMINA_PARADA"]?.split(separator: ",").compactMap({ Double($0) }), let v = p.last { q = v; return }
+            if let p = ProcessInfo.processInfo.environment["COMPOSE_PARADA"]?.split(separator: ",").compactMap({ Double($0) }), let v = p.last { q = v; return }
             #endif
             var x = Transaction(); x.disablesAnimations = true; withTransaction(x) { q = t.forward ? 0 : 1 }
             withAnimation(.timingCurve(0.42, 0.02, 0.28, 1, duration: Leaf.time)) { q = t.forward ? 1 : 0 }

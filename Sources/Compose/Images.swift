@@ -1,6 +1,6 @@
 import SwiftUI
 import CryptoKit
-import LaminaCore
+import ComposeCore
 
 /// Miniaturas e prévias. Os originais só são lidos.
 final class ImageLoader: @unchecked Sendable {
@@ -94,7 +94,7 @@ enum LookStore {
 
 enum Files {
     /// No roteiro de teste, tudo fica numa pasta à parte.
-    static let test = ProcessInfo.processInfo.environment["LAMINA_TESTE"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    static let test = ProcessInfo.processInfo.environment["COMPOSE_TESTE"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     static let support: URL = make(test?.appendingPathComponent("apoio", isDirectory: true) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lamina", isDirectory: true))
     static let caches: URL = make(test?.appendingPathComponent("cache", isDirectory: true) ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.lucashenrique.lamina", isDirectory: true))
     static func cacheSize() -> Int64 {

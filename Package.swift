@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Lamina",
+    name: "AuriCompose",
     platforms: [.macOS(.v15)],
     targets: [
-        .target(name: "LaminaCore", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "Lamina", dependencies: ["LaminaCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
-        .testTarget(name: "LaminaCoreTests", dependencies: ["LaminaCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "ComposeCore", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "Compose", dependencies: ["ComposeCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "ComposeCoreTests", dependencies: ["ComposeCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

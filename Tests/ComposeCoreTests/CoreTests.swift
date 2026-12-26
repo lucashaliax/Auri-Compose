@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import CoreGraphics
-@testable import LaminaCore
+@testable import ComposeCore
 
 func fotos(_ s: String) -> [Photo] { s.map { Photo(path: "/x/\($0).jpg", width: $0 == "V" ? 4000 : 6000, height: $0 == "V" ? 6000 : 4000) } }
 let album = AlbumSpec.standard

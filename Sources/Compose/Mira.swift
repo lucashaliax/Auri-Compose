@@ -62,7 +62,7 @@ enum Motion {
     /// Só nos testes: câmera lenta, para olhar cada instante.
     static let slow: Double = {
         #if ROTEIRO
-        Double(ProcessInfo.processInfo.environment["LAMINA_LENTO"] ?? "") ?? 1
+        Double(ProcessInfo.processInfo.environment["COMPOSE_LENTO"] ?? "") ?? 1
         #else
         1
         #endif

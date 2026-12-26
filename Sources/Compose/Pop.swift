@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import LaminaCore
+import ComposeCore
 
 // Os menus do app, com o desenho e o comportamento dos do Select: painel próprio, linhas de 30, clicar fora ou Esc fecha.
 

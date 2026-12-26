@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 struct Brand: View {
     var body: some View { HStack(spacing: 5) { Text("AURI COMPOSE").font(.ui(13, .semibold)).tracking(4.4).foregroundStyle(Mira.t1); Dot() }.accessibilityElement(children: .combine) }

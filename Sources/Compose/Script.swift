@@ -1,12 +1,12 @@
 #if ROTEIRO
 import SwiftUI
 import AppKit
-import LaminaCore
+import ComposeCore
 
 /// Roteiro de teste: usa o app por dentro, com mouse e teclado simulados na própria janela, e fotografa cada passo.
 @MainActor enum Script {
     static var win: NSWindow!
-    static let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_TESTE"]!).appendingPathComponent("telas")
+    static let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_TESTE"]!).appendingPathComponent("telas")
     static func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     static func log(_ s: String) { print(s); fflush(stdout) }
     static func image() -> NSBitmapImageRep? {
@@ -36,13 +36,13 @@ import LaminaCore
         for _ in 0..<40 { await wait(0.25); if let w = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 600 }) { win = w; break } }
         guard win != nil else { log("FALHA sem janela"); exit(1) }
         win.setContentSize(NSSize(width: 1560, height: 980)); await wait(0.6)
-        let m = AppModel.shared, base = out.deletingLastPathComponent(), what = ProcessInfo.processInfo.environment["LAMINA_PROVA"] ?? ""
+        let m = AppModel.shared, base = out.deletingLastPathComponent(), what = ProcessInfo.processInfo.environment["COMPOSE_PROVA"] ?? ""
         if what.isEmpty { m.splash = false; await wait(0.2); m.splash = true; var f: [NSBitmapImageRep] = []; let t = Date(); while Date().timeIntervalSince(t) < 1.25 { if let i = image() { f.append(i) }; await wait(0.06) }; sheet(f, "00-abertura", CGRect(origin: .zero, size: win.contentView!.bounds.size)); check("a abertura some sozinha", !m.splash) }
         m.splash = false
         if what == "dados" { await data(base); return }
         if what == "menus" { await menus(base); return }
         if what == "segura" {
-            let u = base.appendingPathComponent("S.lamina"); var p = Project(name: "S", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo); try! p.save(u); m.open(u); await wait(0.6); let e = m.editor!, f = e.filtered.map(\.id)
+            let u = base.appendingPathComponent("S.lamina"); var p = Project(name: "S", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).compactMap(Reader.photo); try! p.save(u); m.open(u); await wait(0.6); let e = m.editor!, f = e.filtered.map(\.id)
             Delegate.window = win; for k in 0..<60 { e.newSpread(at: k, photos: (0..<5).map { f[(k * 5 + $0) % f.count] }) }; e.go(0); e.enter(.ver); await wait(1.5); print("quadros comecou"); fflush(stdout)
             let t0 = Date(); var w: [Int] = []; while Date().timeIntervalSince(t0) < 6 { let t = Date(); NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: true, keyCode: 124)!); await wait(0.033); w.append(Int((Date().timeIntervalSince(t) - 0.033) * 1000)) }
             print("quadros \(e.active) laminas, voltas \(w.count), esperas \(w.sorted().suffix(12)), mediana \(w.sorted()[w.count / 2])"); check("seta segurada: \(e.active) lâminas em 6 s, maior espera \(w.max()!) ms", e.active >= 30 && w.max()! < 70); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
@@ -53,7 +53,7 @@ import LaminaCore
         let u = base.appendingPathComponent("Teste.lamina"); try? FileManager.default.removeItem(at: u)
         try! Project(name: "Ana & Leo", spec: AlbumSpec.standard).save(u); m.open(u); await wait(0.6); snap("03-vazio")
         let e = m.editor!
-        e.addFiles([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)])
+        e.addFiles([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)])
         for _ in 0..<200 { await wait(0.1); if e.task == nil, !e.project.photos.isEmpty { break } }
         await wait(1.2); check("importou \(e.project.photos.count) fotos", e.project.photos.count >= 60); snap("04-importado")
 
@@ -166,14 +166,14 @@ import LaminaCore
     static func slowly() async {
         while AppModel.shared.splash || AppModel.shared.editor == nil { await wait(0.1) }
         let e = AppModel.shared.editor!; e.go(5); e.enter(.ver); await wait(1.5); e.go(6)
-        if ProcessInfo.processInfo.environment["LAMINA_VARIAS"] != nil { await wait(0.17 * Motion.slow); e.go(7); await wait(0.17 * Motion.slow); e.go(8) }
+        if ProcessInfo.processInfo.environment["COMPOSE_VARIAS"] != nil { await wait(0.17 * Motion.slow); e.go(7); await wait(0.17 * Motion.slow); e.go(8) }
     }
 
     /// O que acontece com o projeto quando o disco cai, o arquivo se estraga ou o app fecha na hora errada.
     static func data(_ base: URL) async {
         let m = AppModel.shared, fm = FileManager.default, dir = base.appendingPathComponent("disco", isDirectory: true), u = dir.appendingPathComponent("P.lamina")
         let pics = base.appendingPathComponent("fotos", isDirectory: true); try! fm.createDirectory(at: dir, withIntermediateDirectories: true); try! fm.createDirectory(at: pics, withIntermediateDirectories: true)
-        for f in Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).prefix(24) { try! fm.copyItem(at: f, to: pics.appendingPathComponent(f.lastPathComponent)) }
+        for f in Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).prefix(24) { try! fm.copyItem(at: f, to: pics.appendingPathComponent(f.lastPathComponent)) }
         func disk() -> Project? { try? Project.load(u) }
         try! Project(name: "P", spec: .standard).save(u); m.open(u); await wait(0.4); var e = m.editor!
         e.addFiles([pics]); for _ in 0..<100 { await wait(0.05); if e.task == nil, e.shots.count == 24 { break } }
@@ -226,7 +226,7 @@ import LaminaCore
     static func menus(_ base: URL) async {
         let m = AppModel.shared, u = base.appendingPathComponent("M.lamina"), pop = Pops.shared, H = { win.contentView!.bounds.height }
         Delegate.window = win; win.makeKeyAndOrderFront(nil)
-        var p = Project(name: "Ana & Leo", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo); for i in p.photos.indices { p.photos[i].stars = i % 6; p.photos[i].label = [nil, "vermelho", "azul"][i % 3] }
+        var p = Project(name: "Ana & Leo", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).compactMap(Reader.photo); for i in p.photos.indices { p.photos[i].stars = i % 6; p.photos[i].label = [nil, "vermelho", "azul"][i % 3] }
         func click(_ q: CGPoint, right: Bool = false) async {
             for t in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: t, location: CGPoint(x: q.x, y: H() - q.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }; await wait(0.05) }
             await wait(0.35)
@@ -311,7 +311,7 @@ import LaminaCore
 
     /// Álbum grande: 1.500 fotos e 60 lâminas.
     static func weight(_ base: URL) async {
-        let m = AppModel.shared, u = base.appendingPathComponent("G.lamina"), pics = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMINA_FOTOS"]!)]).compactMap(Reader.photo)
+        let m = AppModel.shared, u = base.appendingPathComponent("G.lamina"), pics = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).compactMap(Reader.photo)
         var p = Project(name: "Grande", spec: .standard); for k in 0..<1500 { var x = pics[k % pics.count]; x.id = UUID(); x.subject = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2); p.photos.append(x) }
         try! p.save(u); func ms(_ s: String, _ limit: Double, _ f: () -> Void) { let t = Date(); f(); let d = Date().timeIntervalSince(t) * 1000; check("\(s): \(Int(d)) ms", d < limit) }
         ms("abrir 1.500 fotos", 600) { m.open(u) }; await wait(1); let e = m.editor!, f = e.filtered.map(\.id)

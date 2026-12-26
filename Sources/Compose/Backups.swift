@@ -1,5 +1,5 @@
 import Foundation
-import LaminaCore
+import ComposeCore
 
 /// Cópias de segurança neste Mac, uma pasta por projeto. Servem quando o arquivo se danifica ou o disco some.
 enum Backups {

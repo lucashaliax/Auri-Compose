@@ -2,7 +2,7 @@ import Testing
 import Foundation
 import AppKit
 import CoreImage
-@testable import LaminaCore
+@testable import ComposeCore
 
 // A cor que sai para a gráfica, medida: 24 cores conhecidas entram e são lidas de volta no arquivo exportado.
 

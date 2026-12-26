@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
-import LaminaCore
+import ComposeCore
 
 /// O que está aberto agora: a lista de projetos ou um álbum.
 @MainActor @Observable final class AppModel {

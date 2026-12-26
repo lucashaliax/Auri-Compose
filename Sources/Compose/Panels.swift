@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 // MARK: Biblioteca de layouts
 

@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import CryptoKit
-@testable import LaminaCore
+@testable import ComposeCore
 
 /// Impressão digital de todos os layouts e da ordem deles. Muda só quando o motor muda de propósito.
 @Test func layoutsContinuamOsMesmos() {

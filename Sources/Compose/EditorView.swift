@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 struct EditorView: View {
     @Bindable var e: Editor

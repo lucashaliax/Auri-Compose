@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 /// Preferências do app, guardadas neste Mac.
 @Observable final class Prefs {

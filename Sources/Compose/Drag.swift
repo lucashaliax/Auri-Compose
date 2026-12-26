@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 /// Medidas da tela, usadas para saber em cima do que o mouse está.
 @MainActor final class Geo {

@@ -1,5 +1,5 @@
 import Foundation
-import LaminaCore
+import ComposeCore
 
 /// Layouts da pessoa: favoritos, rejeitados e os que ela criou. Valem para todos os projetos.
 @Observable final class Shelf {

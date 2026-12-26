@@ -1,5 +1,5 @@
 import SwiftUI
-import LaminaCore
+import ComposeCore
 
 /// Edição livre: mover e redimensionar os quadros à mão, com linhas-guia que puxam para o lugar certo.
 struct FreeEdit: View {
