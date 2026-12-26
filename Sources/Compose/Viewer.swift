@@ -104,13 +104,13 @@ struct Viewer: View {
             let H = max(120, min(g.size.height * 0.84, (g.size.width - 170) / e.spec.W)), hinge = Hinge(w: H * e.spec.W / 2, h: H), n = e.spreads.count
             ZStack {
                 Mira.lcd
-                if n == 0 { Text("O álbum ainda não tem lâminas.").font(.ui(13)).foregroundStyle(Mira.mute) } else {
+                if n == 0 { Text("O álbum ainda não tem lâminas.").font(.ui(12)).foregroundStyle(Mira.mute) } else {
                     book(hinge, n).contentShape(Rectangle()).onTapGesture { p in step(p.x > hinge.w + 14 ? 1 : -1) }.accessibilityElement().accessibilityLabel("Lâmina \(e.active + 1) de \(n)")
                     HStack {
-                        IconButton(icon: "chevron.left", name: "Lâmina anterior", key: "←", framed: false) { step(-1) }.disabled(e.active == 0); Spacer()
-                        IconButton(icon: "chevron.right", name: "Próxima lâmina", key: "→", framed: false) { step(1) }.disabled(e.active >= n - 1)
+                        IconButton(icon: .back, name: "Lâmina anterior", key: "←", framed: false) { step(-1) }.disabled(e.active == 0); Spacer()
+                        IconButton(icon: .right, name: "Próxima lâmina", key: "→", framed: false) { step(1) }.disabled(e.active >= n - 1)
                     }.padding(.horizontal, 22)
-                    Text("\(min(e.active, n - 1) + 1) / \(n)").font(.mono(11.5)).foregroundStyle(Mira.dim).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
+                    Text("\(min(e.active, n - 1) + 1) / \(n)").font(.mono(11)).foregroundStyle(Mira.dim).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
                 }
             }.frame(width: g.size.width, height: g.size.height).clipped()
         }

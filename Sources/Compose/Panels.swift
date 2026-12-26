@@ -10,7 +10,7 @@ struct LibraryDrawer: View {
             HStack(spacing: 14) {
                 SectionLabel("Mantém a ordem"); Text("\(e.libraryKeep.count)").font(.mono(11)).foregroundStyle(Mira.mute); Spacer()
                 Seg(items: LayoutFilter.allCases.map { ($0, $0.short) }, value: Binding(get: { e.spec.filter }, set: { v in e.edit { $0.spec.filter = v } }))
-                IconButton(icon: "xmark", name: "Fechar", key: "Esc", framed: false) { e.closeLibrary() }
+                IconButton(icon: .cross, name: "Fechar", key: "Esc", framed: false) { e.closeLibrary() }
             }.padding(.horizontal, 14).frame(height: 36)
             LayoutRow(e: e, list: e.libraryKeep, h: 100)
             if Prefs.shared.showReorder {
@@ -50,8 +50,8 @@ struct LayoutThumb: View {
             }.frame(width: e.spec.W * h, height: h)
                 .overlay(alignment: .topTrailing) {
                     HStack(spacing: 3) {
-                        if l.isOwn { Image(systemName: "person.fill") }
-                        if fav || over { Button { shelf.toggleFav(key, l.rects) } label: { Image(systemName: fav ? "heart.fill" : "heart") }.buttonStyle(.plain).accessibilityLabel(fav ? "Tirar dos favoritos" : "Favoritar") }
+                        if l.isOwn { Ico(.person, 13) }
+                        if fav || over { Button { shelf.toggleFav(key, l.rects) } label: { Ico(fav ? .heartFull : .heart, 13) }.buttonStyle(.plain).accessibilityLabel(fav ? "Tirar dos favoritos" : "Favoritar") }
                     }.font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: 0x121211)).padding(5)
                 }
                 .overlay(Rectangle().strokeBorder(on ? Mira.red : over ? Mira.t1 : .clear, lineWidth: 2)).contentShape(Rectangle())
@@ -62,8 +62,8 @@ struct LayoutThumb: View {
                 if v { withAnimation(Motion.move) { e.preview = l } } else if e.preview?.id == l.id { withAnimation(Motion.move) { e.preview = nil } }
             }
             .rightMenu {
-                [PopItem(fav ? "Tirar dos favoritos" : "Favoritar", icon: fav ? "heart.slash" : "heart") { shelf.toggleFav(key, l.rects) },
-                 l.isOwn ? PopItem("Apagar este layout", icon: "trash", line: true) { if let id = UUID(uuidString: String(l.id.dropFirst(8))) { shelf.removeOwn(id) } } : PopItem("Não mostrar mais", icon: "eye.slash", line: true) { shelf.toggleReject(key) }]
+                [PopItem(fav ? "Tirar dos favoritos" : "Favoritar", icon: fav ? .heartOff : .heart) { shelf.toggleFav(key, l.rects) },
+                 l.isOwn ? PopItem("Apagar este layout", icon: .trash, line: true) { if let id = UUID(uuidString: String(l.id.dropFirst(8))) { shelf.removeOwn(id) } } : PopItem("Não mostrar mais", icon: .eyeOff, line: true) { shelf.toggleReject(key) }]
             }.accessibilityLabel("Layout")
     }
 }
@@ -99,7 +99,7 @@ struct Timeline: View {
             }
             .frame(width: g.size.width, height: g.size.height).clipped().contentShape(Rectangle())
             .onContinuousHover { p in if case .active(let q) = p { hoverX = q.x } else { hoverX = nil } }
-            .help(ghost != nil ? "Clique para cortar aqui" : "")
+            .tip(ghost != nil ? "Clique para cortar aqui" : "", spot: ghost.map { CGRect(x: $0.2 + off - 1.5, y: 8, width: 3, height: g.size.height - 16) })
         }
     }
 }
@@ -110,7 +110,7 @@ struct CutBar: View {
     var body: some View {
         Rectangle().fill(over && !first ? Mira.red : Mira.line2).frame(width: Geo.TimelineMetrics.bar).frame(maxHeight: .infinity)
             .overlay { Rectangle().fill(.clear).frame(width: 13).contentShape(Rectangle()).onHover { v in withAnimation(Motion.hover) { over = v } }.onTapGesture(perform: tap).allowsHitTesting(!first) }
-            .help(first ? "" : "Clique para juntar as duas lâminas").accessibilityLabel(first ? "" : "Corte")
+            .tip(first ? "" : "Clique para juntar as duas lâminas").accessibilityLabel(first ? "" : "Corte")
     }
 }
 
@@ -123,7 +123,7 @@ struct TimelineCell: View {
             .overlay(Rectangle().strokeBorder(sel ? Mira.red : .clear, lineWidth: 2)).opacity(drag.items.contains(c.id) ? 0.3 : 1).contentShape(Rectangle())
             .onTapGesture {
                 if c.spread != e.active { e.go(c.spread) }
-                withAnimation(Motion.dim) { if Mods.now.contains(.command) { if e.selection.remove(c.id) == nil { e.selection.insert(c.id) } } else { e.selection = [c.id] } }
+                withAnimation(Motion.hover) { if Mods.now.contains(.command) { if e.selection.remove(c.id) == nil { e.selection.insert(c.id) } } else { e.selection = [c.id] } }
             }
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("root")).onChanged { d in
                 if !drag.on {
@@ -133,7 +133,7 @@ struct TimelineCell: View {
                 drag.moved(d.location, e)
             }.onEnded { _ in if drag.on { drag.drop(e) } })
             .rightMenu {
-                (c.index > 0 ? [PopItem("Cortar antes desta foto", icon: "scissors") { e.cut(c.spread, before: c.index) }] : []) + [PopItem("Tirar da lâmina", icon: "minus.circle") { e.remove([c.id]) }]
+                (c.index > 0 ? [PopItem("Cortar antes desta foto", icon: .scissors) { e.cut(c.spread, before: c.index) }] : []) + [PopItem("Tirar da lâmina", icon: .minusCircle) { e.remove([c.id]) }]
             }.accessibilityElement().accessibilityLabel(e.photoMap[c.photo]?.name ?? "Foto").accessibilityAddTraits(.isButton)
     }
 }
@@ -147,7 +147,7 @@ struct Browser: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                HStack(spacing: 0) { mode(.fotos, "photo", "Fotos"); mode(.frases, "text.quote", "Frases e floreios") }.padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Mira.segTrack)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+                HStack(spacing: 0) { mode(.fotos, .photo, "Fotos"); mode(.frases, .quote, "Frases e floreios") }.padding(2).background(RoundedRectangle(cornerRadius: 6).fill(Mira.segTrack)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
                 Rectangle().fill(Mira.line2).frame(width: 1, height: 18)
                 ZStack {
                     if e.tab == .fotos { HStack(spacing: 8) { photoTools }.transition(.opacity) } else { HStack(spacing: 8) { phraseTools }.transition(.opacity) }
@@ -158,19 +158,19 @@ struct Browser: View {
         }.background(Mira.bg)
             .overlay { if drag.target == .out { Rectangle().strokeBorder(Mira.red, lineWidth: 2).allowsHitTesting(false) } }
     }
-    private func mode(_ t: BrowserTab, _ icon: String, _ name: String) -> some View {
+    private func mode(_ t: BrowserTab, _ icon: Glyph, _ name: String) -> some View {
         Button { withAnimation(Motion.open) { e.tab = t } } label: {
-            Image(systemName: icon).font(.system(size: 12)).foregroundStyle(e.tab == t ? Mira.t1 : Mira.mute).frame(width: 32, height: Size.control - 6)
+            Ico(icon, 15).foregroundStyle(e.tab == t ? Mira.t1 : Mira.mute).frame(width: 32, height: Size.control - 4)
                 .background(RoundedRectangle(cornerRadius: 4).fill(e.tab == t ? Mira.segOn : .clear)).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(name).accessibilityLabel(name).accessibilityAddTraits(e.tab == t ? .isSelected : [])
+        }.buttonStyle(.plain).tip(name).accessibilityLabel(name).accessibilityAddTraits(e.tab == t ? .isSelected : [])
     }
     @ViewBuilder private var photoTools: some View {
-        Button { e.pickFiles() } label: { HStack(spacing: 7) { Image(systemName: "plus").font(.system(size: 11)); Text("Importar") } }.buttonStyle(PlainButton(width: 98)).disabled(e.task != nil).measured("Importar")
+        Button { e.pickFiles() } label: { HStack(spacing: 7) { Ico(.plus, 14); Text("Importar") } }.buttonStyle(PlainButton(width: 98)).disabled(e.task != nil).measured("Importar")
         Seg(items: [(.todas, "Todas"), (.livres, "Sem usar"), (.usadas, "Usadas")], value: $e.useFilter).measured("uso das fotos")
         Pick(name: "Ordem", items: [(.nome, "Ordem: nome"), (.hora, "Ordem: hora")], value: $e.sort, width: 118).measured("ordem")
         filters.measured("filtros")
         Spacer(minLength: 0)
-        Text(e.picked.isEmpty ? "\(num(e.filtered.count))" : "\(num(e.picked.count))/\(num(e.filtered.count))").font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).minimumScaleFactor(0.7).frame(width: 74, alignment: .trailing).help(e.picked.isEmpty ? "Fotos" : "Fotos escolhidas")
+        Text(e.picked.isEmpty ? "\(num(e.filtered.count))" : "\(num(e.picked.count))/\(num(e.filtered.count))").font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).minimumScaleFactor(0.7).frame(width: 74, alignment: .trailing).tip(e.picked.isEmpty ? "Fotos" : "Fotos escolhidas")
         Slide(value: Binding(get: { Double(e.thumb) }, set: { e.thumb = CGFloat($0) }), range: 70...230, name: "Tamanho das miniaturas", reset: 112).frame(width: 72)
     }
     /// Estrelas, etiqueta e pasta num botão só, que tem sempre o mesmo tamanho.
@@ -178,9 +178,9 @@ struct Browser: View {
         let n = e.filterCount, open = pops.pop?.owner == "Filtros"
         return PopButton(name: "Filtros") { Pops.shared.filters(e, under: $0) } label: {
             HStack(spacing: 7) {
-                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11)); Text("Filtros").font(.ui(12, .medium)); Spacer(minLength: 0)
+                Ico(.funnel, 14); Text("Filtros").font(.ui(12, .medium)); Spacer(minLength: 0)
                 Text("\(min(n, 99))").font(.mono(10, .medium)).foregroundStyle(Mira.ink).padding(.horizontal, 5).frame(height: 15).background(RoundedRectangle(cornerRadius: 3).fill(Mira.t1)).opacity(n > 0 ? 1 : 0)
-                Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0))
+                Ico(.down, 12).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0))
             }.foregroundStyle(Mira.t1).lineLimit(1).padding(.horizontal, 9).frame(width: 126, height: Size.control)
                 .background(RoundedRectangle(cornerRadius: 6).fill(open || n > 0 ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open || n > 0 ? Mira.t1 : Mira.line2))
         }
@@ -220,8 +220,8 @@ struct PhraseShelf: View {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel("Modelos")
                     grid { ForEach(Phrase.Model.allCases, id: \.self) { m in
-                        Button { e.placePhrase(m) } label: { VStack(spacing: 6) { PhraseView(phrase: .make(m), pt: 0.33).frame(width: 132, height: 96).background(Color(hex: 0xFAF9F6)); Text(m.title).font(.ui(11)).foregroundStyle(Mira.mute) }.contentShape(Rectangle()) }.buttonStyle(.plain).help("Clique para colocar na lâmina \(min(e.active, e.spreads.count) + 1)").accessibilityLabel("Colocar na lâmina: \(m.title)")
-                            .rightMenu { [PopItem("Colocar nesta lâmina", icon: "plus.rectangle") { e.placePhrase(m) }, PopItem("Lâmina nova só com a frase", icon: "plus.rectangle.on.rectangle") { e.placePhrase(m, .newSpread) }, PopItem("Lâmina nova no começo do álbum", icon: "arrow.left.to.line") { e.placePhrase(m, .start) }] }
+                        Button { e.placePhrase(m) } label: { VStack(spacing: 6) { PhraseView(phrase: .make(m), pt: 0.33).frame(width: 132, height: 96).background(Color(hex: 0xFAF9F6)); Text(m.title).font(.ui(11)).foregroundStyle(Mira.mute) }.contentShape(Rectangle()) }.buttonStyle(.plain).tip("Clique para colocar na lâmina \(min(e.active, e.spreads.count) + 1)").accessibilityLabel("Colocar na lâmina: \(m.title)")
+                            .rightMenu { [PopItem("Colocar nesta lâmina", icon: .addRect) { e.placePhrase(m) }, PopItem("Lâmina nova só com a frase", icon: .addStack) { e.placePhrase(m, .newSpread) }, PopItem("Lâmina nova no começo do álbum", icon: .toStart) { e.placePhrase(m, .start) }] }
                     } }
                     if !e.phrases.isEmpty {
                         SectionLabel("Suas frases").padding(.top, 6)
@@ -251,10 +251,10 @@ struct PhraseCard: View {
                 if !drag.on { drag.start(photos: [p.id], items: [], source: .browser) }; drag.moved(d.location, e)
             }.onEnded { _ in if drag.on { drag.drop(e) } })
             .rightMenu {
-                [PopItem("Colocar nesta lâmina", icon: "plus.rectangle") { e.placePhrase(p.id) },
-                 PopItem("Lâmina nova só com a frase", icon: "plus.rectangle.on.rectangle") { e.placePhrase(p.id, .newSpread) },
-                 PopItem("Duplicar", icon: "plus.square.on.square") { e.duplicatePhrase(p.id) },
-                 PopItem("Apagar a frase", icon: "trash", line: true) { if e.phraseID == p.id { e.phraseID = nil }; e.removePhotos([p.id]) }]
+                [PopItem("Colocar nesta lâmina", icon: .addRect) { e.placePhrase(p.id) },
+                 PopItem("Lâmina nova só com a frase", icon: .addStack) { e.placePhrase(p.id, .newSpread) },
+                 PopItem("Duplicar", icon: .copy) { e.duplicatePhrase(p.id) },
+                 PopItem("Apagar a frase", icon: .trash, line: true) { if e.phraseID == p.id { e.phraseID = nil }; e.removePhotos([p.id]) }]
             }.accessibilityElement().accessibilityLabel(p.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -272,25 +272,25 @@ struct PhraseEditor: View {
                 Spacer(minLength: 0)
             }
             if tight { ideas }
-            TextField("", text: Binding(get: { f.text }, set: { v in e.updatePhrase(id, key: "frase") { $0.text = v } }), prompt: Text("Escreva a frase").foregroundStyle(Mira.dim), axis: .vertical).textFieldStyle(.plain).font(.ui(13)).foregroundStyle(Mira.t1).lineLimit(3, reservesSpace: true).padding(9).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).accessibilityLabel("Frase")
-            Field(hint: "Linha pequena: data, lugar, autor", text: Binding(get: { f.small }, set: { v in e.updatePhrase(id, key: "linha") { $0.small = v } }))
+            TextField("", text: Binding(get: { f.text }, set: { v in e.updatePhrase(id, key: "frase") { $0.text = v } }), prompt: Text("Escreva a frase").foregroundStyle(Mira.dim), axis: .vertical).textFieldStyle(.plain).font(.mono(12)).foregroundStyle(Mira.t1).lineLimit(3, reservesSpace: true).padding(9).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).accessibilityLabel("Frase")
+            Field(hint: "Data, lugar ou autor", text: Binding(get: { f.small }, set: { v in e.updatePhrase(id, key: "linha") { $0.small = v } }))
             SectionLabel("Floreio")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
                 ForEach(Flourish.allCases, id: \.self) { x in
                     Button { e.updatePhrase(id) { $0.flourish = x } } label: {
-                        Group { if x == .nenhum { Image(systemName: "nosign").font(.system(size: 12)).foregroundStyle(Mira.mute) } else { FlourishView(x: x) } }
+                        Group { if x == .nenhum { Ico(.none, 15).foregroundStyle(Mira.mute) } else { FlourishView(x: x) } }
                             .frame(maxWidth: .infinity).frame(height: 36).background(RoundedRectangle(cornerRadius: 4).fill(f.flourish == x ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(f.flourish == x ? Mira.t1 : Mira.line2)).contentShape(Rectangle())
-                    }.buttonStyle(.plain).help(x.title).accessibilityLabel(x.title)
+                    }.buttonStyle(.plain).tip(x.title).accessibilityLabel(x.title)
                 }
             }
             Knob(name: "Letra", value: Double(f.sizePt), range: 8...90, text: "\(dec(Double(f.sizePt), 0)) pt", reset: Double(Phrase.make(f.model).sizePt), set: { v in e.updatePhrase(id, key: "tamf") { $0.sizePt = CGFloat(v.rounded()) } }, ended: e.endGesture)
             Knob(name: "Floreio", value: Double(f.flourishScale), range: 0.4...2.5, text: "\(Int((f.flourishScale * 100).rounded()))%", reset: Double(Phrase.make(f.model).flourishScale), set: { v in e.updatePhrase(id, key: "tamfl") { $0.flourishScale = CGFloat(v) } }, ended: e.endGesture)
-            HStack { Text("Cor").font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer(); ColorDot(name: "Cor da frase", hex: f.hex) { h in e.updatePhrase(id, key: "corf") { $0.hex = h } } }
+            HStack { Text("Cor").font(.ui(11)).foregroundStyle(Mira.mute); Spacer(); ColorDot(name: "Cor da frase", hex: f.hex) { h in e.updatePhrase(id, key: "corf") { $0.hex = h } } }
         }
     }
     private var ideas: some View {
         PopButton(name: "Ideias") { r in Pops.shared.pick(Phrase.ideas.map { s in PopItem(s, on: f.text == s) { e.updatePhrase(id) { $0.text = s } } }, under: r, owner: "Ideias") } label: {
-            HStack(spacing: 6) { Text("Ideias").font(.ui(12, .medium)); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute) }.foregroundStyle(Mira.t1).frame(width: 82, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+            HStack(spacing: 6) { Text("Ideias").font(.ui(12, .medium)); Ico(.down, 12).foregroundStyle(Mira.mute) }.foregroundStyle(Mira.t1).frame(width: 82, height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.raised)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
         }
     }
 }
@@ -329,14 +329,14 @@ struct BrowserCell: View {
             }.onEnded { _ in if drag.on { drag.drop(e) } })
             .rightMenu {
                 let ids = on ? list.filter { e.picked.contains($0.id) }.map(\.id) : [p.id], one = ids.count == 1
-                var l = [PopItem("Juntar à lâmina atual", icon: "plus.rectangle") { e.add(ids, to: e.active) },
-                         PopItem(one ? "Nova lâmina com esta foto" : "Nova lâmina com \(num(ids.count)) fotos", icon: "plus.rectangle.on.rectangle") { e.newSpread(at: e.spreads.count, photos: ids) }]
-                if used > 0, let i = e.spreads.firstIndex(where: { $0.items.contains { $0.photoID == p.id } }) { l.append(PopItem("Ir para a lâmina \(i + 1)", icon: "arrow.right") { e.go(i); if let s = e.current { e.selection = Set(s.items.filter { $0.photoID == p.id }.map(\.id)) } }) }
-                l.append(PopItem("Mostrar no Finder", icon: "folder", line: true) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) })
-                l.append(PopItem(one ? "Tirar do projeto" : "Tirar \(num(ids.count)) fotos do projeto", icon: "xmark", line: true) { e.removePhotos(Set(ids)) })
+                var l = [PopItem("Juntar à lâmina atual", icon: .addRect) { e.add(ids, to: e.active) },
+                         PopItem(one ? "Nova lâmina com esta foto" : "Nova lâmina com \(num(ids.count)) fotos", icon: .addStack) { e.newSpread(at: e.spreads.count, photos: ids) }]
+                if used > 0, let i = e.spreads.firstIndex(where: { $0.items.contains { $0.photoID == p.id } }) { l.append(PopItem("Ir para a lâmina \(i + 1)", icon: .arrow) { e.go(i); if let s = e.current { e.selection = Set(s.items.filter { $0.photoID == p.id }.map(\.id)) } }) }
+                l.append(PopItem("Mostrar no Finder", icon: .folder, line: true) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) })
+                l.append(PopItem(one ? "Tirar do projeto" : "Tirar \(num(ids.count)) fotos do projeto", icon: .cross, line: true) { e.removePhotos(Set(ids)) })
                 return l
             }
-            .help(p.name).accessibilityElement().accessibilityLabel(p.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .tip(p.name).accessibilityElement().accessibilityLabel(p.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -350,8 +350,8 @@ struct Fold<C: View>: View {
     init(_ t: String, @ViewBuilder content: () -> C) { title = t; self.content = content(); _open = State(initialValue: UserDefaults.standard.object(forKey: "secao." + t) as? Bool ?? true) }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Motion.panel) { open.toggle() }; UserDefaults.standard.set(open, forKey: "secao." + title) } label: {
-                HStack { SectionLabel(title); Spacer(); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.dim).rotationEffect(.degrees(open ? 180 : 0)) }.padding(.horizontal, 16).frame(height: 38).contentShape(Rectangle())
+            Button { withAnimation(Motion.open) { open.toggle() }; UserDefaults.standard.set(open, forKey: "secao." + title) } label: {
+                HStack { SectionLabel(title); Spacer(); Ico(.down, 12).foregroundStyle(Mira.dim).rotationEffect(.degrees(open ? 180 : 0)) }.padding(.horizontal, 16).frame(height: 38).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(open ? "aberta" : "fechada").zIndex(1)
             // O conteúdo desliza de trás do título, e a altura acompanha: nada aparece de repente.
             VStack(alignment: .leading, spacing: 11) { content }.padding(.horizontal, 16).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
@@ -390,9 +390,9 @@ struct Knob: View {
     var name: String, value: Double, range: ClosedRange<Double>, text: String, reset: Double, set: (Double) -> Void, ended: () -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Text(name).font(.ui(11.5)).foregroundStyle(Mira.mute).frame(width: 56, alignment: .leading)
+            Text(name).font(.ui(11)).foregroundStyle(Mira.mute).frame(width: 56, alignment: .leading)
             Slide(value: Binding(get: { value }, set: { set($0) }), range: range, name: name, reset: reset, ended: ended)
-            Button { set(reset); ended() } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 9.5)).foregroundStyle(abs(value - reset) > 1e-4 ? Mira.mute : .clear).frame(width: 14, height: 18).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(abs(value - reset) <= 1e-4).accessibilityLabel("Voltar \(name) ao padrão")
+            Button { set(reset); ended() } label: { Ico(.reset, 12).foregroundStyle(abs(value - reset) > 1e-4 ? Mira.mute : .clear).frame(width: 14, height: 18).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(abs(value - reset) <= 1e-4).accessibilityLabel("Voltar \(name) ao padrão")
             Text(text).font(.mono(11)).foregroundStyle(Mira.t2).lineLimit(1).frame(width: 46, alignment: .trailing)
         }
     }
@@ -423,16 +423,16 @@ struct PhotoPanel: View {
                 Knob(name: "Opacidade", value: it.opacity, range: 0.05...1, text: "\(Int((it.opacity * 100).rounded()))%", reset: 1, set: { v in e.updateItem(it.id, key: "opa") { $0.opacity = v } }, ended: e.endGesture)
                 Knob(name: "Borda", value: it.borderPt, range: 0...20, text: "\(dec(it.borderPt)) pt", reset: Double(e.spec.imageBorderPt ?? 0), set: { v in e.updateItem(it.id, key: "bor") { $0.borderPt = v < 0.3 ? 0 : v } }, ended: e.endGesture)
                 Knob(name: "Raio", value: it.radiusPt ?? 0, range: 0...120, text: "\(dec(it.radiusPt ?? 0, 0)) pt", reset: 0, set: { v in e.updateItem(it.id, key: "raio") { $0.radiusPt = v < 1 ? nil : v.rounded() } }, ended: e.endGesture)
-                HStack { Text("Cor da borda").font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer(); ColorDot(name: "Cor da borda", hex: it.borderHex) { h in e.updateItem(it.id, key: "corb") { $0.borderHex = h } } }.dim(it.borderPt == 0)
+                HStack { Text("Cor da borda").font(.ui(11)).foregroundStyle(Mira.mute); Spacer(); ColorDot(name: "Cor da borda", hex: it.borderHex) { h in e.updateItem(it.id, key: "corb") { $0.borderHex = h } } }.dim(it.borderPt == 0)
             }
-            Button("Enquadrar no assunto") { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } }.buttonStyle(PlainButton(fill: true)).disabled(it.crop == Crop()).help("Mostra o assunto inteiro e respeita a regra dos terços da foto original")
+            Button("Enquadrar no assunto") { e.updateItem(it.id, animation: Motion.open) { $0.crop = Crop() } }.buttonStyle(PlainButton(fill: true)).disabled(it.crop == Crop()).tip("Mostra o assunto inteiro e respeita a regra dos terços da foto original")
         }
         Fold("Ajustes de tonalidade") {
             VStack(spacing: 6) {
                 Knob(name: "Brilho", value: tone.brightness * 100, range: -100...100, text: "\(Int((tone.brightness * 100).rounded()))", reset: 0, set: { v in setTone("bri") { $0.brightness = abs(v) < 2 ? 0 : (v / 100) } }, ended: e.endGesture)
                 Knob(name: "Contraste", value: tone.contrast * 100, range: -100...100, text: "\(Int((tone.contrast * 100).rounded()))", reset: 0, set: { v in setTone("con") { $0.contrast = abs(v) < 2 ? 0 : (v / 100) } }, ended: e.endGesture)
             }
-            HStack { Text("Preto e branco").font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer(); Pick(name: "Preto e branco", items: Tone.BW.allCases.map { ($0, $0.title) }, value: Binding(get: { tone.bw }, set: { v in setTone("pb\(v)") { $0.bw = v } }), width: 146) }
+            HStack { Text("Preto e branco").font(.ui(11)).foregroundStyle(Mira.mute); Spacer(); Pick(name: "Preto e branco", items: Tone.BW.allCases.map { ($0, $0.title) }, value: Binding(get: { tone.bw }, set: { v in setTone("pb\(v)") { $0.bw = v } }), width: 146) }
         }
         if e.mode == .editar { Fold("Posição, em cm") { RectFields(e: e, id: it.id, r: it.rect) } }
     }
@@ -462,7 +462,7 @@ struct ImageInfo: View {
                 if let it {
                     InfoRow("Moldura (L × A)", "\(dec(u.show(it.rect.width * e.spec.heightCM), 2)) × \(dec(u.show(it.rect.height * e.spec.heightCM), 2)) \(u.rawValue)")
                     InfoRow("PPP efetivo", "\(Int((Double(e.spec.dpi) / max(e.enlargement(it), 0.01) * 100).rounded()))")
-                    InfoRow("Ampliação", "\(e.enlargement(it) > Prefs.shared.limit ? "⚠ " : "")\(Int(e.enlargement(it).rounded()))%").help(e.enlargement(it) > Prefs.shared.limit ? "Acima de \(Int(Prefs.shared.limit))% a foto pode perder nitidez no papel." : "")
+                    InfoRow("Ampliação", "\(e.enlargement(it) > Prefs.shared.limit ? "⚠ " : "")\(Int(e.enlargement(it).rounded()))%").tip(e.enlargement(it) > Prefs.shared.limit ? "Acima de \(Int(Prefs.shared.limit))% a foto pode perder nitidez no papel." : "")
                 }
                 ForEach(Reader.exifFields.filter { want.contains($0.0) }, id: \.0) { k, n in InfoRow(n, value(k) ?? "–") }
                 InfoRow("Estrelas", p.stars > 0 ? String(repeating: "★", count: p.stars) : "–")
@@ -486,7 +486,7 @@ struct AlbumPanel: View {
     @State private var to: Int?
     var body: some View {
         let lost = e.missing.count, s = e.shots, u = e.spec.units
-        HStack { Text(e.project.name).font(.ui(14, .semibold)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(); Text(e.spec.name).font(.mono(12.5)).foregroundStyle(Mira.t2) }.padding(.horizontal, 16).frame(height: 44).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
+        HStack { Text(e.project.name).font(.ui(14, .semibold)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(); Text(e.spec.name).font(.mono(12)).foregroundStyle(Mira.t2) }.padding(.horizontal, 16).frame(height: 44).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
         if lost > 0 {
             Fold("Fotos não encontradas") {
                 Text("\(num(lost)) fotos mudaram de lugar ou o HD está desconectado.").font(.ui(12)).foregroundStyle(Mira.t2).fixedSize(horizontal: false, vertical: true)
@@ -516,7 +516,7 @@ struct AlbumPanel: View {
         }
         if !e.spreads.isEmpty { Fold("Grade de lâminas") { grid } }
     }
-    private func pick<C: View>(_ t: String, @ViewBuilder _ c: () -> C) -> some View { HStack { Text(t).font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer(); c() } }
+    private func pick<C: View>(_ t: String, @ViewBuilder _ c: () -> C) -> some View { HStack { Text(t).font(.ui(11)).foregroundStyle(Mira.mute); Spacer(); c() } }
 
     private var grid: some View {
         let cols = max(2, Int((w + 12) / 122)), t = (w - CGFloat(cols - 1) * 12) / CGFloat(cols), h = t / e.spec.W
@@ -528,7 +528,7 @@ struct AlbumPanel: View {
                 }.opacity(moving == i ? 0.35 : 1).contentShape(Rectangle()).onTapGesture { e.go(i) }
                     .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("grade")).onChanged { d in
                         moving = i; let c = min(cols - 1, Int(max(0, d.location.x) / (t + 12))), r = Int(max(0, d.location.y) / (h + 27)), n = min(max(r * cols + c, 0), e.spreads.count - 1)
-                        if to != n { withAnimation(Motion.dim) { to = n } }
+                        if to != n { withAnimation(Motion.hover) { to = n } }
                     }.onEnded { _ in if let t = to { e.moveSpread(i, to: t) }; moving = nil; to = nil })
                     .accessibilityElement().accessibilityLabel("Lâmina \(i + 1)").accessibilityAddTraits(.isButton)
             }
@@ -540,9 +540,9 @@ struct SpreadPanel: View {
     var e: Editor, s: Spread
     var body: some View {
         let free = s.layoutID == nil && !s.items.isEmpty
-        Knob(name: "Espaço", value: Double(s.gapPt ?? e.spec.gapPt), range: 0...40, text: free ? "livre" : "\(dec(Double(s.gapPt ?? e.spec.gapPt), 0)) pt", reset: Double(e.spec.gapPt), set: { e.setGap(CGFloat($0.rounded()), album: false) }, ended: e.endGesture).dim(free).help(free ? "Layout feito à mão: o espaço é o que você definiu." : "")
-        HStack { Text("Cor de fundo").font(.ui(11.5)).foregroundStyle(Mira.mute); Spacer()
-            Button { e.edit { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundHex = nil } } } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 9.5)).foregroundStyle(Mira.mute).frame(width: 20, height: 20).contentShape(Rectangle()) }.buttonStyle(.plain).help("Igual ao álbum").accessibilityLabel("Cor igual ao álbum").disabled(s.backgroundHex == nil).opacity(s.backgroundHex == nil ? 0 : 1)
+        Knob(name: "Espaço", value: Double(s.gapPt ?? e.spec.gapPt), range: 0...40, text: free ? "livre" : "\(dec(Double(s.gapPt ?? e.spec.gapPt), 0)) pt", reset: Double(e.spec.gapPt), set: { e.setGap(CGFloat($0.rounded()), album: false) }, ended: e.endGesture).dim(free).tip(free ? "Layout feito à mão: o espaço é o que você definiu." : "")
+        HStack { Text("Cor de fundo").font(.ui(11)).foregroundStyle(Mira.mute); Spacer()
+            Button { e.edit { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundHex = nil } } } label: { Ico(.reset, 12).foregroundStyle(Mira.mute).frame(width: 20, height: 20).contentShape(Rectangle()) }.buttonStyle(.plain).tip("Igual ao álbum").accessibilityLabel("Cor igual ao álbum").disabled(s.backgroundHex == nil).opacity(s.backgroundHex == nil ? 0 : 1)
             ColorDot(name: "Cor de fundo", hex: s.backgroundHex ?? e.spec.backgroundHex) { h in e.edit("fundo") { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundHex = h } } } }
         Group {
             Knob(name: "Foto", value: Double(s.backgroundOpacity), range: 0.05...1, text: "\(Int((s.backgroundOpacity * 100).rounded()))%", reset: 1, set: { v in e.edit("bgo", animation: nil) { if $0.spreads.indices.contains(e.active) { $0.spreads[e.active].backgroundOpacity = CGFloat(v) } } }, ended: e.endGesture)
@@ -556,7 +556,7 @@ struct TextPanel: View {
     static let fonts = ["Inter Tight", "IBM Plex Mono", "Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Optima", "Baskerville", "Didot", "Garamond", "Georgia", "Hoefler Text", "Palatino", "Snell Roundhand"].filter { NSFont(name: $0, size: 12) != nil }
     var body: some View {
         Fold("Texto") {
-            TextField("Texto", text: Binding(get: { t.text }, set: { v in e.updateText(t.id, key: "txt") { $0.text = v } }), axis: .vertical).textFieldStyle(.plain).font(.ui(13)).foregroundStyle(Mira.t1).lineLimit(3, reservesSpace: true).padding(9).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
+            TextField("Texto", text: Binding(get: { t.text }, set: { v in e.updateText(t.id, key: "txt") { $0.text = v } }), axis: .vertical).textFieldStyle(.plain).font(.mono(12)).foregroundStyle(Mira.t1).lineLimit(3, reservesSpace: true).padding(9).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
             Pick(name: "Fonte", items: Self.fonts.map { ($0, $0) }, value: Binding(get: { t.font }, set: { v in e.updateText(t.id) { $0.font = v } }), width: 220)
             Knob(name: "Tamanho", value: Double(t.sizePt), range: 6...160, text: "\(dec(Double(t.sizePt), 0)) pt", reset: 24, set: { v in e.updateText(t.id, key: "tam") { $0.sizePt = CGFloat(v.rounded()) } }, ended: e.endGesture)
             HStack { Seg(items: [(.left, "Esq."), (.center, "Centro"), (.right, "Dir.")], value: Binding(get: { t.align }, set: { v in e.updateText(t.id) { $0.align = v } })); Spacer(); ColorDot(name: "Cor do texto", hex: t.hex) { h in e.updateText(t.id, key: "cort") { $0.hex = h } } }

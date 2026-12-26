@@ -9,5 +9,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fontes"
 cp "$BIN" "$APP/Contents/MacOS/Auri Compose"
 cp Info.plist "$APP/Contents/Info.plist"
 cp -R Recursos/. "$APP/Contents/Resources/" 2>/dev/null || true
-codesign --force --sign - "$APP"
+# A mesma assinatura local do Select. É por ela que o app reconhece as próprias atualizações.
+ID=$(security find-identity -p codesigning | awk 'index($0, "\"Select (assinatura local)\"") { print $2; exit }')
+[ -n "$ID" ] || { echo "Sem a assinatura local neste Mac: a versão não serviria para atualizar as outras."; exit 1; }
+codesign --force --sign "$ID" "$APP"
+codesign --verify --deep --strict "$APP"
 lipo -archs "$APP/Contents/MacOS/Auri Compose"

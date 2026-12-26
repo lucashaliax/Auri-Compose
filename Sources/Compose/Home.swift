@@ -15,26 +15,26 @@ struct HomeView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Brand().padding(.leading, 74); Spacer()
+            WindowHeader {
+                Brand().allowsHitTesting(false); Spacer()
                 Pick(name: "Tema", items: Theme.allCases.map { ($0, $0.title) }, value: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 }), width: 96)
-            }.padding(.leading, 0).padding(.trailing, 14).frame(height: 45).background { Mira.panel.titleBar() }
-            Knurl().background(Mira.panel)
+                IconButton(icon: .gear, name: "Preferências", key: "⌘,") { AppModel.shared.show(.preferencias(.geral)) }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Text("Álbuns").font(.ui(30, .medium)).foregroundStyle(Mira.t1).fixedSize()
-                    if !r.list.isEmpty { Text(r.list.count == 1 ? "1 projeto" : "\(num(r.list.count)) projetos").font(.mono(11.5)).foregroundStyle(Mira.dim).padding(.leading, 8).padding(.top, 10) }
+                    if !r.list.isEmpty { Text(count(r.list.count, "projeto", "projetos") + " · " + count(r.list.reduce(0) { $0 + $1.photos }, "foto", "fotos")).font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).padding(.leading, 8).padding(.top, 10) }
                     Spacer()
                     if !r.list.isEmpty {
-                        Field(hint: "Buscar", text: $search, icon: "magnifyingglass").frame(width: 200)
+                        Field(hint: "Buscar", text: $search, icon: .search).frame(width: 200)
                         Seg(items: [(false, "Recentes"), (true, "Nome")], value: $byName)
                     }
-                    Button("Abrir") { AppModel.shared.pickProject() }.buttonStyle(PlainButton(width: Size.second))
-                    Button { AppModel.shared.show(.novo) } label: { HStack(spacing: 7) { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)); Text("Novo álbum") } }.buttonStyle(MainButton(width: Size.main))
+                    Button("Abrir") { AppModel.shared.pickProject() }.buttonStyle(PlainButton(width: Size.second)).tip("Abrir um projeto do disco", "⌘O").spot("abrir")
+                    Button { AppModel.shared.show(.novo) } label: { HStack(spacing: 7) { Ico(.plus, 14); Text("Novo álbum") } }.buttonStyle(MainButton(width: Size.main)).tip("Criar um álbum", "⌘N").spot("novo")
                 }.padding(.top, 34).padding(.bottom, 22)
                 if r.list.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Nenhum álbum ainda. Crie o primeiro e arraste as fotos para dentro.").font(.ui(13)).foregroundStyle(Mira.mute)
+                        Text("Nenhum álbum ainda. Crie o primeiro e arraste as fotos para dentro.").font(.ui(12)).foregroundStyle(Mira.mute)
                         Button("Criar álbum") { AppModel.shared.show(.novo) }.buttonStyle(PlainButton(width: Size.second))
                     }.padding(.top, 30)
                     Spacer()
@@ -43,7 +43,11 @@ struct HomeView: View {
                     Rectangle().fill(Mira.line).frame(height: 1)
                     ScrollView { LazyVStack(spacing: 0) { ForEach(list) { RecentRow(p: $0) } } }.scrollIndicators(.automatic)
                 }
-            }.padding(.horizontal, 48)
+            }.padding(.horizontal, 48).frame(maxHeight: .infinity, alignment: .top)
+            FootBar(side: 48) {
+                DiskList(paths: r.list.map(\.path)); Spacer(minLength: 0)
+                Text(count(r.list.reduce(0) { $0 + $1.spreads }, "lâmina", "lâminas") + " · " + count(r.list.count { $0.exported != nil }, "exportado", "exportados")).opacity(r.list.isEmpty ? 0 : 1)
+            }
         }.background(Mira.bg)
             // A busca só recebe o cursor quando a pessoa clica nela.
             .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if AppModel.shared.dialog == nil { Delegate.window?.makeFirstResponder(nil) } } }
@@ -66,12 +70,12 @@ struct RecentRow: View {
                 Text("\(num(p.used)) de \(num(p.photos))").font(.mono(12)).foregroundStyle(Mira.t2).frame(width: 110, alignment: .trailing)
                 Text(num(p.spreads)).font(.mono(12)).foregroundStyle(Mira.t2).frame(width: 100, alignment: .trailing)
                 Text(!here ? "Disco desconectado" : p.exported != nil ? "Exportado" : p.spreads == 0 ? "Vazio" : "Em montagem").font(.ui(12)).foregroundStyle(here ? Mira.t2 : Mira.dim).frame(width: 150, alignment: .leading).padding(.leading, 40)
-                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Mira.dim).frame(width: 20)
+                Ico(.right, 14).foregroundStyle(Mira.dim).frame(width: 20)
             }.padding(.horizontal, 16).frame(height: 104).background(over ? Mira.panel : .clear).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over)
             .overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
             .rightMenu {
-                [PopItem("Mostrar no Finder", icon: "folder", disabled: !here) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p.path)]) }, PopItem("Tirar da lista", icon: "xmark") { Recents.shared.remove(p.path) }]
+                [PopItem("Mostrar no Finder", icon: .folder, disabled: !here) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p.path)]) }, PopItem("Tirar da lista", icon: .cross) { Recents.shared.remove(p.path) }]
             }
     }
 }

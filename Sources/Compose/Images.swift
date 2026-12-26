@@ -129,7 +129,7 @@ struct PhotoImage: View {
         ZStack {
             Mira.pbg
             if let i { Image(decorative: i, scale: 1).resizable().interpolation(.high) }
-            else if failed { Image(systemName: "photo.badge.exclamationmark").font(.system(size: 14)).foregroundStyle(Mira.mute) }
+            else if failed { Ico(.photoOff, 16).foregroundStyle(Mira.mute) }
         }.task(id: "\(path)|\(tier.rawValue)|\(tone?.hashValue ?? 0)|\(disk.tick)") {
             failed = false
             if plain { image = ImageLoader.shared.best(path, tier) } else if let c = ImageLoader.shared.best(path, tier, tone) { image = c }

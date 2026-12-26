@@ -11,7 +11,7 @@ struct EditorView: View {
     @State private var room = CGSize(width: 1500, height: 940)
     /// O painel e a galeria nunca tomam o espaço das lâminas nem espremem os botões.
     private var sideW: CGFloat { min(CGFloat(panelW), max(240, room.width - 840)) }
-    private var galleryH: CGFloat { min(CGFloat(browserH), max(120, room.height - 420)) }
+    private var galleryH: CGFloat { min(CGFloat(browserH), max(120, room.height - 460)) }
 
     var body: some View {
         ZStack {
@@ -30,7 +30,7 @@ struct EditorView: View {
                                         else { FreeEdit(e: e).transition(.scale(scale: 0.8, anchor: UnitPoint(x: 0.5, y: 0.42)).combined(with: .opacity)) }
                                     }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                                     if e.showBrowser, !e.libraryOpen {
-                                        VStack(spacing: 0) { grip; Browser(e: e).frame(height: galleryH).track(\.browser) }.transition(.move(edge: .bottom).combined(with: .opacity))
+                                        VStack(spacing: 0) { grip; Browser(e: e).frame(height: galleryH).track(\.browser).spot("fotos") }.transition(.move(edge: .bottom).combined(with: .opacity))
                                     }
                                 }.clipped()
                                 if e.showInspector {
@@ -40,17 +40,26 @@ struct EditorView: View {
                         }.transition(.opacity)
                     }
                 }
+                foot
             }
             if drag.on { DragGhost(e: e, drag: drag) }
             if let q = e.quickLook, let p = e.photoMap[q] { QuickLook(p: p) { withAnimation(Motion.close) { e.quickLook = nil } }.transition(.opacity.combined(with: .scale(scale: 0.98))) }
         }.background(Mira.bg).onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
     }
 
+    private var foot: some View {
+        let n = e.spreads.count, f = e.phrases.filter { e.useCount[$0.id] != nil }.count, s = e.spec
+        return FootBar {
+            Text("\(s.name) · \(dec(s.widthCM, 2)) × \(dec(s.heightCM, 2)) cm · \(Int(s.dpi)) ppp"); Spacer(minLength: 0)
+            Text("\(num(e.usedShots)) de " + count(e.shots.count, "foto", "fotos") + (f > 0 ? " · " + count(f, "frase", "frases") : "") + " · " + count(n, "lâmina", "lâminas") + " · \(num(n * 2)) páginas")
+        }
+    }
+
     /// A mesa de montagem: biblioteca, lâminas e timeline.
     private var desk: some View {
         VStack(spacing: 0) {
             if e.libraryOpen { LibraryDrawer(e: e).transition(.move(edge: .top).combined(with: .opacity)).zIndex(1) }
-            SpreadCanvas(e: e).track(\.canvas)
+            SpreadCanvas(e: e).track(\.canvas).spot("mesa")
             if e.showTimeline {
                 VStack(spacing: 0) { Rectangle().fill(Mira.line).frame(height: 1); Timeline(e: e).frame(height: 88).track(\.timeline) }.transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -65,29 +74,25 @@ struct EditorView: View {
 
     private var grip: some View {
         Rectangle().fill(Mira.line).frame(height: 1).overlay { Rectangle().fill(.clear).frame(height: 9).contentShape(Rectangle()).pointerStyle(.rowResize)
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { d in let s = startH ?? galleryH; startH = s; browserH = min(max(s - d.translation.height, 120), max(120, min(460, room.height - 420))) }.onEnded { _ in startH = nil }) }.zIndex(2)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { d in let s = startH ?? galleryH; startH = s; browserH = min(max(s - d.translation.height, 120), max(120, min(460, room.height - 460))) }.onEnded { _ in startH = nil }) }.zIndex(2)
     }
 }
 
 struct TopBar: View {
     @Bindable var e: Editor
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                HStack(spacing: 10) {
-                    IconButton(icon: "chevron.left", name: "Projetos", key: "⌘W", framed: false) { AppModel.shared.close() }
-                    // O aviso de salvo fica sempre logo depois do nome.
-                    HStack(spacing: 14) { Text(e.project.name).font(.ui(16, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.tail).help(e.project.name); SaveMark(e: e) }.frame(maxWidth: 366, alignment: .leading)
-                    Spacer(minLength: 0)
-                    if let t = e.task { TaskBox(t: t) { e.cancel() }.transition(.opacity) }
-                    Button("Exportar") { AppModel.shared.show(.exportar) }.buttonStyle(MainButton(width: 96)).disabled(e.spreads.isEmpty || e.task != nil).help("⇧⌘E").measured("Exportar")
-                }.padding(.leading, 74).padding(.trailing, 14)
-                // No meio exato da janela.
-                // A edição livre abre com dois cliques na foto; não é uma aba.
-                Seg(items: [(Mode.montar, "Montar"), (.ver, "Ver")], value: Binding(get: { e.mode == .ver ? .ver : .montar }, set: { e.enter($0) })).measured("modos")
-            }.frame(height: 45)
-            Knurl()
-        }.background { Mira.panel.titleBar() }
+        ZStack {
+            WindowHeader(lead: 86) {
+                IconButton(icon: .back, name: "Projetos", key: "⌘W", framed: false) { AppModel.shared.close() }
+                // O aviso de salvo fica sempre logo depois do nome.
+                HStack(spacing: 14) { Text(e.project.name).font(.ui(16, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.tail).tip(e.project.name); SaveMark(e: e) }.frame(maxWidth: 366, alignment: .leading)
+                Spacer(minLength: 0)
+                if let t = e.task { TaskBox(t: t) { e.cancel() }.transition(.opacity) }
+                Button("Exportar") { AppModel.shared.show(.exportar) }.buttonStyle(MainButton(width: 96)).disabled(e.spreads.isEmpty || e.task != nil).tip("Exportar o álbum", "⇧⌘E").measured("Exportar").spot("exportar")
+            }
+            // No meio exato da janela. A edição livre abre com dois cliques na foto; não é uma aba.
+            Seg(items: [(Mode.montar, "Montar"), (.ver, "Ver")], value: Binding(get: { e.mode == .ver ? .ver : .montar }, set: { e.enter($0) })).measured("modos").spot("modos")
+        }
     }
 }
 
@@ -99,11 +104,11 @@ struct SaveMark: View {
         let text = e.unsaved ? "Só neste Mac" : e.saving ? "Salvando…" : e.savedAt.map { "Salvo às " + $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "pt_BR"))) } ?? "Salvo"
         Button { AppModel.shared.show(.versoes) } label: {
             HStack(spacing: 6) {
-                Image(systemName: e.unsaved ? "exclamationmark.triangle" : e.saving ? "arrow.triangle.2.circlepath" : "checkmark").font(.system(size: 9.5, weight: .medium)).contentTransition(.symbolEffect(.replace)).frame(width: 12)
+                ZStack { Ico(e.unsaved ? .warning : e.saving ? .sync : .check, 13).id("\(e.unsaved)\(e.saving)").transition(.opacity) }.frame(width: 13)
                 Text(text).font(.ui(11)).lineLimit(1).contentTransition(.opacity)
             }.foregroundStyle(e.unsaved || over ? Mira.t1 : Mira.dim).frame(width: 104, height: Size.control, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.open, value: text).animation(Motion.hover, value: over)
-            .help(e.unsaved ? "O disco do projeto não responde. As mudanças estão guardadas neste Mac." : "O projeto salva sozinho. Clique para ver as versões anteriores.").measured("salvo")
+            .tip(e.unsaved ? "O disco do projeto não responde. As mudanças estão guardadas neste Mac." : "O projeto salva sozinho. Clique para ver as versões anteriores.").measured("salvo")
     }
 }
 
@@ -113,9 +118,9 @@ struct TaskBox: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(t.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).frame(width: 84, alignment: .leading)
-            ZStack(alignment: .leading) { Rectangle().fill(Mira.line2); Rectangle().fill(Mira.t1).frame(width: 64 * (t.total > 0 ? min(1, CGFloat(t.done) / CGFloat(t.total)) : 0)) }.frame(width: 64, height: 3).animation(Motion.move, value: t.done)
+            ZStack(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(Mira.line2); RoundedRectangle(cornerRadius: 1.5).fill(Mira.t1).frame(width: 64 * (t.total > 0 ? min(1, CGFloat(t.done) / CGFloat(t.total)) : 0)) }.frame(width: 64, height: 3).animation(Motion.progress, value: t.done)
             Text("\(t.done)/\(t.total)").font(.mono(11)).foregroundStyle(Mira.mute).lineLimit(1).minimumScaleFactor(0.7).frame(width: 66, alignment: .trailing)
-            IconButton(icon: "xmark", name: "Cancelar", framed: false, action: stop)
+            IconButton(icon: .cross, name: "Cancelar", framed: false, action: stop)
         }.padding(.leading, 12).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2)).measured("tarefa")
     }
 }
@@ -123,11 +128,11 @@ struct TaskBox: View {
 struct Tools: View {
     @Bindable var e: Editor
     private var status: String {
-        let f = "\(num(e.usedShots))/\(num(e.shots.count)) fotos"
-        return e.active < e.spreads.count ? "Lâmina \(e.active + 1) de \(e.spreads.count)   \(f)" : e.spreads.isEmpty ? "\(num(e.shots.count)) fotos" : "\(e.spreads.count) lâminas   \(f)"
+        // Os totais ficam no rodapé.
+        e.active < e.spreads.count ? "Lâmina \(e.active + 1) de \(e.spreads.count)" : e.spreads.isEmpty ? "Nenhuma lâmina ainda" : "Depois da última lâmina"
     }
     @State private var drag = DragState.shared
-    private static let left: CGFloat = 506, right: CGFloat = 100
+    private static let left: CGFloat = 514, right: CGFloat = 106
     var body: some View {
         let has = e.current?.items.isEmpty == false
         GeometryReader { g in
@@ -135,30 +140,30 @@ struct Tools: View {
             let room = g.size.width - 28, centered = room - 2 * Self.left - 16 >= 300, box = min(460, centered ? room - 2 * Self.left - 16 : room - Self.left - Self.right - 16)
             ZStack {
                 HStack(spacing: 8) {
-                    IconButton(icon: "arrow.uturn.backward", name: "Desfazer", key: "⌘Z") { e.undo() }.disabled(!e.canUndo)
-                    IconButton(icon: "arrow.uturn.forward", name: "Refazer", key: "⇧⌘Z") { e.redo() }.disabled(!e.canRedo)
+                    IconButton(icon: .undo, name: "Desfazer", key: "⌘Z") { e.undo() }.disabled(!e.canUndo)
+                    IconButton(icon: .redo, name: "Refazer", key: "⇧⌘Z") { e.redo() }.disabled(!e.canRedo)
                     Rectangle().fill(Mira.line2).frame(width: 1, height: 18)
                     if e.mode == .montar {
                         HStack(spacing: 0) {
-                            IconButton(icon: "chevron.left", name: "Layout anterior", key: "↑", framed: false) { e.step(-1) }
-                            Button { e.libraryOpen ? e.closeLibrary() : e.openLibrary() } label: { HStack(spacing: 7) { Image(systemName: "rectangle.split.2x1").font(.system(size: 12)); Text("Layouts") }.font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.faint).frame(width: 82, height: Size.control).contentShape(Rectangle()) }.buttonStyle(.plain).help("L")
-                            IconButton(icon: "chevron.right", name: "Próximo layout", key: "↓", framed: false) { e.step(1) }
-                        }.background(RoundedRectangle(cornerRadius: 6).fill(e.libraryOpen ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(e.libraryOpen ? Mira.t1 : Mira.line2)).disabled(!has).measured("Layouts")
-                        Button { AppModel.shared.show(.montagem) } label: { HStack(spacing: 7) { Image(systemName: "sparkle").font(.system(size: 11)); Text("Montagem automática") } }.buttonStyle(PlainButton(width: 172)).disabled(e.shots.isEmpty).help("Distribui as fotos em lâminas, separando os momentos  ⌘R").measured("Montagem automática")
+                            IconButton(icon: .back, name: "Layout anterior", key: "↑", framed: false) { e.step(-1) }
+                            Button { e.libraryOpen ? e.closeLibrary() : e.openLibrary() } label: { HStack(spacing: 7) { Ico(.spread, 15); Text("Layouts") }.font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.dim).opacity(has ? 1 : 0.55).frame(width: 82, height: Size.control).contentShape(Rectangle()) }.buttonStyle(PressButton()).tip("Biblioteca de layouts", Shortcuts.shared.show(.layouts))
+                            IconButton(icon: .right, name: "Próximo layout", key: "↓", framed: false) { e.step(1) }
+                        }.background(RoundedRectangle(cornerRadius: 6).fill(e.libraryOpen ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(e.libraryOpen ? Mira.t1 : Mira.line2)).disabled(!has).measured("Layouts").spot("layouts")
+                        Button { AppModel.shared.show(.montagem) } label: { HStack(spacing: 7) { Ico(.spark, 14); Text("Montagem automática") } }.buttonStyle(PlainButton(width: 172)).disabled(e.shots.isEmpty).tip("Distribui as fotos em lâminas, separando os momentos", "⌘R").measured("Montagem automática").spot("montagem")
                         ClearButton(e: e).measured("Limpar")
                     } else {
-                        Button("Concluir") { e.enter(.montar) }.buttonStyle(MainButton(width: 96)).help("Return ou Esc")
-                        IconButton(icon: "textformat", name: "Adicionar texto") { e.addText() }.disabled(e.current == nil)
-                        IconButton(icon: "square.3.layers.3d.top.filled", name: "Trazer para a frente") { e.arrange(front: true) }.disabled(e.selection.count != 1)
-                        IconButton(icon: "square.3.layers.3d.bottom.filled", name: "Enviar para trás") { e.arrange(front: false) }.disabled(e.selection.count != 1)
+                        Button("Concluir") { e.enter(.montar) }.buttonStyle(MainButton(width: 96)).tip("Voltar para a montagem", "Return")
+                        IconButton(icon: .text, name: "Adicionar texto") { e.addText() }.disabled(e.current == nil)
+                        IconButton(icon: .front, name: "Trazer para a frente") { e.arrange(front: true) }.disabled(e.selection.count != 1)
+                        IconButton(icon: .behind, name: "Enviar para trás") { e.arrange(front: false) }.disabled(e.selection.count != 1)
                         Button("Salvar layout") { e.saveLayout() }.buttonStyle(PlainButton(width: 110)).disabled(!has)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 display.frame(width: box).measured("mostrador").offset(x: centered ? 0 : room / 2 - Self.right - 8 - box / 2)
                 HStack(spacing: 8) {
-                    IconButton(icon: "rectangle.bottomthird.inset.filled", name: "Fotos", key: "R", on: e.showBrowser) { e.toggleBrowser() }
-                    IconButton(icon: "rectangle.split.3x1", name: "Timeline", key: "T", on: e.showTimeline) { e.toggleTimeline() }.disabled(e.mode != .montar)
-                    IconButton(icon: "sidebar.right", name: "Painel", key: "I", on: e.showInspector) { e.toggleInspector() }
+                    IconButton(icon: .gallery, name: "Fotos", key: Shortcuts.shared.show(.fotos), on: e.showBrowser) { e.toggleBrowser() }
+                    IconButton(icon: .timeline, name: "Timeline", key: Shortcuts.shared.show(.timeline), on: e.showTimeline) { e.toggleTimeline() }.disabled(e.mode != .montar)
+                    IconButton(icon: .panel, name: "Painel", key: Shortcuts.shared.show(.painel), on: e.showInspector) { e.toggleInspector() }
                 }.frame(maxWidth: .infinity, alignment: .trailing)
             }.padding(.horizontal, 14).frame(width: g.size.width, height: g.size.height)
         }.frame(height: 42).background(Mira.panel).overlay(alignment: .bottom) { Rectangle().fill(Mira.line).frame(height: 1) }
@@ -166,7 +171,7 @@ struct Tools: View {
     /// Diz o que vai acontecer antes de soltar, o último aviso ou, em repouso, onde a pessoa está.
     private var display: some View {
         let text = drag.text ?? e.message ?? (e.unsaved ? "Guardado só neste Mac. Aguardando o disco do projeto." : nil)
-        return Text(text ?? status).font(text == nil ? .mono(11.5) : .ui(12, .medium)).foregroundStyle(text == nil ? Mira.t2 : Mira.t1).lineLimit(1).minimumScaleFactor(0.8).help(text ?? "")
+        return Text(text ?? status).font(text == nil ? .mono(11) : .ui(12, .medium)).foregroundStyle(text == nil ? Mira.t2 : Mira.t1).lineLimit(1).minimumScaleFactor(0.8).tip(text ?? "")
             .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: Size.control).background(RoundedRectangle(cornerRadius: 6).fill(Mira.lcd)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))
     }
 }
@@ -179,11 +184,11 @@ struct ClearButton: View {
     var body: some View {
         let c = e.current, has = c.map { !$0.items.isEmpty || !$0.texts.isEmpty || $0.backgroundPhoto != nil } ?? false, open = pops.pop?.owner == "Limpar"
         HStack(spacing: 0) {
-            Button { e.clearSpread() } label: { Text("Limpar").font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.faint).frame(width: 66, height: Size.control).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(!has).help("Tira as fotos desta lâmina. ⌘Z desfaz.").accessibilityLabel("Limpar a lâmina")
+            Button { e.clearSpread() } label: { Text("Limpar").font(.ui(12, .medium)).foregroundStyle(has ? Mira.t1 : Mira.dim).opacity(has ? 1 : 0.55).frame(width: 66, height: Size.control).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(!has).tip("Tira as fotos desta lâmina. Dá para desfazer.", "⌘Z").accessibilityLabel("Limpar a lâmina")
             Rectangle().fill(Mira.line2).frame(width: 1, height: Size.control)
             PopButton(name: "Mais opções de limpar") { r in
-                Pops.shared.menu([PopItem("Limpar esta lâmina", icon: "eraser", disabled: !has) { e.clearSpread() }, PopItem("Limpar o álbum inteiro…", icon: "trash", line: true, disabled: e.spreads.isEmpty) { AppModel.shared.show(.limpar) }], under: CGRect(x: r.maxX - 91, y: r.minY, width: 91, height: r.height), owner: "Limpar")
-            } label: { Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0)).frame(width: 24, height: Size.control) }
+                Pops.shared.menu([PopItem("Limpar esta lâmina", icon: .eraser, disabled: !has) { e.clearSpread() }, PopItem("Limpar o álbum inteiro…", icon: .trash, line: true, disabled: e.spreads.isEmpty) { AppModel.shared.show(.limpar) }], under: CGRect(x: r.maxX - 91, y: r.minY, width: 91, height: r.height), owner: "Limpar")
+            } label: { Ico(.down, 12).foregroundStyle(Mira.mute).rotationEffect(.degrees(open ? 180 : 0)).frame(width: 24, height: Size.control) }
         }.background(RoundedRectangle(cornerRadius: 6).fill(open ? Mira.raised2 : .clear)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(open ? Mira.t1 : Mira.line2).allowsHitTesting(false))
     }
 }
@@ -248,7 +253,7 @@ struct SpreadCanvas: View {
         GeometryReader { g in
             let m = Geo.CanvasMetrics(size: g.size, W: e.spec.W, scroll: e.scroll)
             ZStack(alignment: .topLeading) {
-                (e.libraryOpen ? Mira.lcd : Mira.bg).contentShape(Rectangle()).onTapGesture { if e.libraryOpen { e.closeLibrary() } else { withAnimation(Motion.dim) { e.selection = []; e.panning = nil } } }
+                (e.libraryOpen ? Mira.lcd : Mira.bg).contentShape(Rectangle()).onTapGesture { if e.libraryOpen { e.closeLibrary() } else { withAnimation(Motion.hover) { e.selection = []; e.panning = nil } } }
                 ForEach(Array(e.spreads.enumerated()), id: \.element.id) { i, s in
                     if abs(CGFloat(i) - e.scroll) < 2.6 {
                         SpreadCard(e: e, i: i, h: m.sh).position(x: m.x(i) + m.sw / 2, y: m.top + m.sh / 2 + 13)
@@ -282,12 +287,12 @@ struct EmptyCard: View {
             RoundedRectangle(cornerRadius: 4).strokeBorder(hot ? Mira.red : Mira.line2, style: StrokeStyle(lineWidth: hot ? 2 : 1, dash: [6, 5]))
             if e.shots.isEmpty {
                 VStack(spacing: 14) {
-                    Text("Arraste as fotos ou uma pasta para cá").font(.ui(13)).foregroundStyle(Mira.mute)
+                    Text("Arraste as fotos ou uma pasta para cá").font(.ui(12)).foregroundStyle(Mira.mute)
                     Button("Escolher fotos") { e.pickFiles() }.buttonStyle(PlainButton())
                 }
             } else {
                 VStack(spacing: 14) {
-                    Text("Solte aqui as fotos da próxima lâmina").font(.ui(13)).foregroundStyle(hot ? Mira.t1 : Mira.mute)
+                    Text("Solte aqui as fotos da próxima lâmina").font(.ui(12)).foregroundStyle(hot ? Mira.t1 : Mira.mute)
                     if e.spreads.isEmpty { Button("Montagem automática") { AppModel.shared.show(.montagem) }.buttonStyle(PlainButton()) }
                 }
             }
@@ -315,7 +320,7 @@ struct SpreadCard: View {
                 .contentShape(Rectangle())
                 .onTapGesture { p in
                     if NSApp.currentEvent?.clickCount == 2 { e.go(i); e.enter(.editar); return }
-                    if !on { e.go(i) } else { withAnimation(Motion.dim) { e.selection = []; e.panning = nil } }
+                    if !on { e.go(i) } else { withAnimation(Motion.hover) { e.selection = []; e.panning = nil } }
                     if e.libraryOpen { e.closeLibrary() }
                 }
                 .overlay { RightClick { p in let u = CGPoint(x: p.x / h, y: p.y / h); return s.items.last { $0.rect.contains(u) }.map(photoMenu) ?? menu }.accessibilityHidden(true) }
@@ -323,32 +328,32 @@ struct SpreadCard: View {
                 Text("\(i * 2 + 1)–\(i * 2 + 2)").font(.mono(11)).foregroundStyle(on ? Mira.t2 : Mira.dim).accessibilityLabel("Páginas \(i * 2 + 1) e \(i * 2 + 2)")
                 Spacer()
                 if over, !e.libraryOpen {
-                    IconButton(icon: "plus.square.on.square", name: "Duplicar", key: "⌘D", framed: false) { e.duplicate(i) }
-                    IconButton(icon: "trash", name: "Apagar a lâmina", key: "⌘⌫", framed: false) { e.removeSpread(i) }
+                    IconButton(icon: .copy, name: "Duplicar", key: "⌘D", framed: false) { e.duplicate(i) }
+                    IconButton(icon: .trash, name: "Apagar a lâmina", key: "⌘⌫", framed: false) { e.removeSpread(i) }
                 }
             }.frame(width: W, height: 26)
         }.onHover { v in withAnimation(Motion.hover) { over = v } }
     }
     private func spot(_ hot: Bool) -> some View {
         RoundedRectangle(cornerRadius: 4).fill(hot ? Mira.red : Color(hex: 0x141413).opacity(0.75)).frame(width: 40, height: 22)
-            .overlay { Image(systemName: "photo.on.rectangle").font(.system(size: 11)).foregroundStyle(.white) }.padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
+            .overlay { Ico(.photos, 14).foregroundStyle(.white) }.padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
     }
     private var menu: [PopItem] {
         guard e.spreads.indices.contains(i) else { return [] }
-        var l = [PopItem("Ver layouts", icon: "rectangle.split.2x1", key: "L") { e.go(i); e.openLibrary() }, PopItem("Duplicar", icon: "plus.square.on.square", key: "⌘D") { e.duplicate(i) }, PopItem("Lâmina em branco depois desta", icon: "plus.rectangle") { e.blankSpread(at: i + 1) }]
-        if i + 1 < e.spreads.count { l.append(PopItem("Juntar com a próxima", icon: "arrow.triangle.merge") { e.join(i) }) }
-        if e.spreads[i].backgroundPhoto != nil { l.append(PopItem("Tirar a foto de fundo", icon: "photo") { e.setBackground(nil, i) }) }
-        return l + [PopItem("Apagar a lâmina", icon: "trash", key: "⌘⌫", line: true) { e.removeSpread(i) }]
+        var l = [PopItem("Ver layouts", icon: .spread, key: Shortcuts.shared.show(.layouts)) { e.go(i); e.openLibrary() }, PopItem("Duplicar", icon: .copy, key: "⌘D") { e.duplicate(i) }, PopItem("Lâmina em branco depois desta", icon: .addRect) { e.blankSpread(at: i + 1) }]
+        if i + 1 < e.spreads.count { l.append(PopItem("Juntar com a próxima", icon: .merge) { e.join(i) }) }
+        if e.spreads[i].backgroundPhoto != nil { l.append(PopItem("Tirar a foto de fundo", icon: .photo) { e.setBackground(nil, i) }) }
+        return l + [PopItem("Apagar a lâmina", icon: .trash, key: "⌘⌫", line: true) { e.removeSpread(i) }]
     }
     private func photoMenu(_ it: Item) -> [PopItem] {
-        let out = PopItem("Tirar da lâmina", icon: "minus.circle", key: "Del", line: true) { e.remove(e.selection.contains(it.id) ? e.selection : [it.id]) }
-        guard let p = e.photoMap[it.photoID], p.phrase == nil else { return [PopItem("Editar a frase", icon: "text.quote") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.editPhrase(it.photoID) }, out] }
-        return [PopItem("Enquadrar", icon: "crop") { if i != e.active { e.go(i) }; e.selection = [it.id]; e.panning = it.id; e.say("Arraste para enquadrar, role para aproximar. Esc termina.") },
-                PopItem("Editar tamanho e posição", icon: "square.resize", key: "2 cliques") { if i != e.active { e.go(i) }; e.enter(.editar); e.selection = [it.id] },
-                PopItem("Enquadramento automático", icon: "viewfinder", disabled: it.crop == Crop()) { e.updateItem(it.id, animation: Motion.move) { $0.crop = Crop() } },
-                PopItem("Ver a foto grande", icon: "arrow.up.left.and.arrow.down.right") { withAnimation(Motion.open) { e.quickLook = it.photoID } },
-                PopItem("Usar como fundo da lâmina", icon: "photo", line: true) { let id = e.spreads.indices.contains(i) ? e.spreads[i].id : nil; e.remove([it.id]); if let k = e.spreads.firstIndex(where: { $0.id == id }) { e.setBackground(it.photoID, k) } },
-                PopItem("Mostrar no Finder", icon: "folder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }, out]
+        let out = PopItem("Tirar da lâmina", icon: .minusCircle, key: "Del", line: true) { e.remove(e.selection.contains(it.id) ? e.selection : [it.id]) }
+        guard let p = e.photoMap[it.photoID], p.phrase == nil else { return [PopItem("Editar a frase", icon: .quote) { if i != e.active { e.go(i) }; e.selection = [it.id]; e.editPhrase(it.photoID) }, out] }
+        return [PopItem("Enquadrar", icon: .crop) { if i != e.active { e.go(i) }; e.selection = [it.id]; e.panning = it.id; e.say("Arraste para enquadrar, role para aproximar. Esc termina.") },
+                PopItem("Editar tamanho e posição", icon: .resize, key: "2 cliques") { if i != e.active { e.go(i) }; e.enter(.editar); e.selection = [it.id] },
+                PopItem("Enquadramento automático", icon: .focus, disabled: it.crop == Crop()) { e.updateItem(it.id, animation: Motion.open) { $0.crop = Crop() } },
+                PopItem("Ver a foto grande", icon: .expand) { withAnimation(Motion.open) { e.quickLook = it.photoID } },
+                PopItem("Usar como fundo da lâmina", icon: .photo, line: true) { let id = e.spreads.indices.contains(i) ? e.spreads[i].id : nil; e.remove([it.id]); if let k = e.spreads.firstIndex(where: { $0.id == id }) { e.setBackground(it.photoID, k) } },
+                PopItem("Mostrar no Finder", icon: .folder) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }, out]
     }
 }
 
@@ -364,8 +369,8 @@ struct ItemOverlay: View {
             if !isPhrase, Prefs.shared.thirds == 1 || pan && Prefs.shared.thirds == 0 { Thirds() }
             if sel || pan { Rectangle().strokeBorder(Mira.red, lineWidth: pan ? 3 : 2) }
             if e.enlargement(it) > Prefs.shared.limit, h > 160 {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.white).padding(4).background(RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.6)))
-                    .help("Ampliada a \(Int(e.enlargement(it)))%. Pode perder nitidez no papel.").frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(5)
+                Ico(.warning, 13).foregroundStyle(.white).padding(4).background(RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.6)))
+                    .tip("Ampliada a \(Int(e.enlargement(it)))%. Pode perder nitidez no papel.").frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(5)
             }
         }
         .pointerStyle(pan ? .grabIdle : nil)
@@ -375,7 +380,7 @@ struct ItemOverlay: View {
             if NSApp.currentEvent?.clickCount == 2, isPhrase { e.selection = [it.id]; e.editPhrase(it.photoID); return }
             // Dois cliques abrem a edição já com esta foto escolhida.
             if NSApp.currentEvent?.clickCount == 2 { e.enter(.editar); e.selection = [it.id]; return }
-            withAnimation(Motion.dim) {
+            withAnimation(Motion.hover) {
                 e.panning = e.panning == it.id ? it.id : nil; e.textSelection = nil; e.picked = []
                 if Mods.now.contains(.command) || Mods.now.contains(.shift) { if e.selection.remove(it.id) == nil { e.selection.insert(it.id) } } else { e.selection = [it.id] }
             }

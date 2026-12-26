@@ -98,7 +98,7 @@ enum DropTarget: Equatable {
     func moved(_ p: CGPoint, _ e: Editor) {
         at = p
         let t = find(p, e)
-        if t != target { withAnimation(Motion.dim) { target = t } }
+        if t != target { withAnimation(Motion.hover) { target = t } }
     }
 
     static func backgroundSpot(_ r: CGRect) -> CGRect { CGRect(x: r.midX - 20, y: r.maxY - 30, width: 40, height: 22) }
@@ -143,7 +143,7 @@ enum DropTarget: Equatable {
 
     func drop(_ e: Editor) {
         let (t, p, i, s) = (target, photos, items, source)
-        withAnimation(Motion.dim) { photos = []; items = []; target = nil }
+        withAnimation(Motion.hover) { photos = []; items = []; target = nil }
         switch t {
         case .slot(let id)?: if s == .album, let a = i.first { e.swap(a, id) } else if let a = p.first { e.replace(id, with: a) }
         case .spread(let n)?: let k = side(p, n, e); if s == .album { e.move(i, to: n, at: nil) } else { e.add(p, to: n, at: k) }

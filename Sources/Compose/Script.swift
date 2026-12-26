@@ -48,8 +48,21 @@ import ComposeCore
             print("quadros \(e.active) laminas, voltas \(w.count), esperas \(w.sorted().suffix(12)), mediana \(w.sorted()[w.count / 2])"); check("seta segurada: \(e.active) lâminas em 6 s, maior espera \(w.max()!) ms", e.active >= 30 && w.max()! < 70); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
         }
         if what == "peso" { await weight(base); return }
-        snap("01-inicio"); m.show(.novo); await wait(0.5); snap("02-novo"); m.hide(); await wait(0.3)
-        for (k, t) in [PrefTab.geral, .interacao, .inspetor, .qualidade].enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("02-pref\(k)"); m.hide(); await wait(0.2) }
+        if what == "cheia" { // tela cheia de verdade: entra, confere, sai
+            let u = base.appendingPathComponent("C.lamina"); try! Project(name: "Ana & Leo", spec: .standard).save(u); m.open(u); await wait(0.6); let e = m.editor!, w = WindowState.shared; Delegate.window = win; win.makeKeyAndOrderFront(nil)
+            func lamp() -> CGFloat { win.standardWindowButton(.closeButton).map { win.frame.height - $0.convert($0.bounds, to: nil).midY } ?? 0 }
+            check("antes: botões no meio, \(lamp())", abs(lamp() - 26) <= 1)
+            win.toggleFullScreen(nil); await wait(2.5); check("entrou na tela cheia", w.full && win.styleMask.contains(.fullScreen)); snap("70-cheia"); var b = e.showInspector; await key(34, "i"); check("teclas na tela cheia", e.showInspector != b)
+            win.toggleFullScreen(nil); await wait(2.5); check("saiu", !w.full && !win.styleMask.contains(.fullScreen)); check("depois: botões no meio, \(lamp())", abs(lamp() - 26) <= 1); b = e.showInspector; await key(34, "i"); check("teclas depois", e.showInspector != b); snap("71-volta")
+            log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
+        }
+        if what == "atualiza" { // baixa a versão publicada e troca este app de teste por ela
+            let u = Updates.shared; u.check(); for _ in 0..<250 { await wait(0.1); if !u.working { break } }; log("ok    " + u.text)
+            guard case .found(let v) = u.state else { log("FALHA não achou versão nova"); exit(1) }
+            u.install(v); for _ in 0..<600 { await wait(0.1); if !u.working { break } }; check("instalou a \(v): \(u.text)", u.state == .latest); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
+        }
+        snap("01-inicio"); m.startTour(); await wait(0.4); for k in 0..<3 { check("guia do início, passo \(k + 1)", m.tour?.step == k && m.tour?.part == .inicio); snap("01-guia\(k)"); await key(36) }; check("guia do início termina", m.tour == nil); m.show(.novo); await wait(0.5); snap("02-novo"); m.hide(); await wait(0.3)
+        for (k, t) in PrefTab.all.map(\.0).enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("02-pref\(k)"); m.hide(); await wait(0.2) }
         let u = base.appendingPathComponent("Teste.lamina"); try? FileManager.default.removeItem(at: u)
         try! Project(name: "Ana & Leo", spec: AlbumSpec.standard).save(u); m.open(u); await wait(0.6); snap("03-vazio")
         let e = m.editor!
@@ -119,13 +132,14 @@ import ComposeCore
         e.addText(); await wait(0.4); snap("20-texto"); check("texto", e.spreads[4].texts.count == 1)
         e.saveLayout(); e.mode = .montar; await wait(0.4); check("layout próprio aparece primeiro", e.layouts(e.spreads[4]).first?.isOwn == true)
         // Lâmina dura passando, quadro a quadro.
-        e.go(2); e.enter(.ver); await wait(1.4); snap("21-ver"); let area = CGRect(x: 0, y: 48, width: win.contentView!.bounds.width, height: win.contentView!.bounds.height - 48)
+        e.go(2); e.enter(.ver); await wait(1.4); snap("21-ver"); let area = CGRect(x: 0, y: 52, width: win.contentView!.bounds.width, height: win.contentView!.bounds.height - 86)
         for (n, go) in [("21-vira", 1), ("21-volta", -1)] { var f: [NSBitmapImageRep] = []; let t = Date(); e.go(e.active + go); while Date().timeIntervalSince(t) < 0.85 { if let i = image() { f.append(i) }; await wait(0.03) }; sheet(f, n, area) }
         for _ in 0..<5 { e.go(e.active + 1); await wait(0.11) }; snap("21-varias"); e.go(e.active - 1); await wait(0.1); e.go(e.active + 1); await wait(1.2); snap("21-fim"); check("várias viradas seguidas terminam na lâmina certa", e.active == 7)
         e.go(999); check("a última lâmina é o fim", e.active == e.spreads.count - 1); e.undo(); await wait(0.3); e.redo(); await wait(0.3); e.enter(.montar); await wait(0.3)
         m.show(.exportar); await wait(0.4); snap("22-exportar"); m.hide(); await wait(0.2)
         for th in Theme.allCases { ThemeStore.shared.theme = th; await wait(0.4); snap("23-tema-\(th.rawValue)") }; ThemeStore.shared.theme = .preto
         var o = ExportOptions(); var dir: URL?; o.only = [0, 4]; e.export(to: base.appendingPathComponent("saida"), options: o) { dir = $0 }
+        NSApp.terminate(nil); check("sair no meio da exportação pergunta antes", m.notice?.id == "sair"); await key(36); check("Return não confirma a saída", m.quitting); m.notice?.close()
         for _ in 0..<200 { await wait(0.1); if e.task == nil { break } }; await wait(0.2)
         check("exportou 2 lâminas", ((try? FileManager.default.contentsOfDirectory(atPath: dir?.path ?? "/nada")) ?? []).count == 2)
         let n = e.spreads.count; while e.canUndo { e.undo() }; check("desfazer até o começo", e.spreads.isEmpty); while e.canRedo { e.redo() }; check("refazer até o fim", e.spreads.count == n)
@@ -278,11 +292,38 @@ import ComposeCore
         // Sobre e atualização.
         check("comparar versões", Updates.newer("0.10", than: "0.9") && Updates.newer("1.0", than: "0.9.9") && !Updates.newer("0.6", than: "0.6") && !Updates.newer("0.5", than: "0.6"))
         m.show(.preferencias(.sobre)); await wait(0.4); Updates.shared.check(); for _ in 0..<80 { await wait(0.1); if Updates.shared.state != .checking { break } }; check("procurar atualização responde: \(Updates.shared.text)", !Updates.shared.text.isEmpty && Updates.shared.state != .checking); await wait(0.4); snap("61-sobre"); m.hide(); await wait(0.3)
+        // Cabeçalho: os três botões do macOS no meio dele, na mesma linha do nome.
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { win.standardWindowButton($0) }.map { b in win.frame.height - b.convert(b.bounds, to: nil).midY }
+        check("botões do macOS no meio do cabeçalho: \(lights)", lights.count == 3 && lights.allSatisfy { abs($0 - WindowState.header / 2) <= 1 })
+        if let f = win.contentView?.superview, let r = f.bitmapImageRepForCachingDisplay(in: f.bounds) { f.cacheDisplay(in: f.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("62-topo.png")) }
+        // Clique no cabeçalho, entregue a quem o macOS encontra naquele ponto. Simulado pela fila de eventos, ele fica preso na faixa do título, também nas versões antigas.
+        let W = win.contentView!.bounds.width
+        func press(_ q: CGPoint) async {
+            guard let f = win.contentView?.superview, let v = f.hitTest(CGPoint(x: q.x, y: H() - q.y)) else { return }
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: t, location: CGPoint(x: q.x, y: H() - q.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { if t == .leftMouseDown { v.mouseDown(with: e) } else { v.mouseUp(with: e) } }; await wait(0.05) }
+            await wait(0.35)
+        }
+        await press(CGPoint(x: W / 2 + 32, y: 26)); check("clique em Ver, no topo", e.mode == .ver); await press(CGPoint(x: W / 2 - 32, y: 26)); check("clique em Montar, no topo", e.mode == .montar)
+        await press(CGPoint(x: W - 60, y: 14)); check("clique na borda de Exportar, no topo", m.dialog == .exportar); m.hide(); await wait(0.3)
+        // Avisos do app.
+        m.problem = "O disco do projeto não está respondendo."; await wait(0.4); snap("63-aviso"); check("aviso próprio aparece e trava o álbum", m.notice != nil && m.live == nil); await key(36); check("Return fecha o aviso", m.notice == nil)
+        m.rescue = (u, e.project); await wait(0.4); snap("63-recuperar"); await key(36); check("confirmar não aceita Return", m.rescue != nil); await key(53); check("Esc cancela", m.rescue == nil)
+        // Balão de ajuda.
+        let tid = UUID(); Tips.shared.enter(tid, "Biblioteca de layouts", "L") { CGRect(x: 100, y: 62, width: 82, height: 30) }; await wait(0.3); check("balão espera", Tips.shared.shown == nil); await wait(0.7); check("balão aparece", Tips.shared.shown != nil); snap("64-balao"); Tips.shared.leave(tid); check("balão some", Tips.shared.shown == nil)
+        // Atalhos configuráveis.
+        let sc = Shortcuts.shared; sc.restore(); check("tecla repetida é recusada", sc.set(.fotos, "t") == .timeline && sc[.fotos] == "r"); check("troca a tecla", sc.set(.fotos, "g") == nil)
+        e.mode = .montar; let b0 = e.showBrowser; await key(5, "g"); check("a tecla nova funciona", e.showBrowser != b0); await key(15, "r"); check("a antiga não faz nada", e.showBrowser != b0); await key(5, "g"); sc.restore(); check("voltar ao padrão", sc.isStandard && sc[.fotos] == "r")
+        // Guia da primeira vez.
+        m.startTour(); await wait(0.4); for k in 0..<6 { check("guia do álbum, passo \(k + 1)", m.tour?.step == k); snap("65-guia\(k)"); await key(124) }; check("o guia termina", m.tour == nil)
+        m.startTour(); await wait(0.3); await key(123); check("não volta antes do começo", m.tour?.step == 0); await key(53); check("Esc pula o guia", m.tour == nil)
+        // Ícones: todos desenham alguma coisa.
+        check("todos os ícones têm desenho", Glyph.allCases.allSatisfy { let d = Glyph.paths[$0]!; return !d.line.isEmpty || !d.fill.isEmpty })
+        if let i = ImageRenderer(content: VStack { ForEach(0..<6, id: \.self) { r in HStack(spacing: 24) { ForEach(Array(Glyph.allCases.dropFirst(r * 9).prefix(9)), id: \.self) { Ico($0, 40).frame(width: 56, height: 56) } } } }.padding(20).foregroundStyle(Mira.t1).background(Mira.bg)).cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("66-icones.png")) }
         // Atalhos R, T, I; limpar; versões; aviso de salvo.
         e.selection = []; for (k, s, f) in [(15, "r", { e.showBrowser }), (17, "t", { e.showTimeline }), (34, "i", { e.showInspector })] as [(UInt16, String, () -> Bool)] { await key(k, s); let off = !f(); snap("54-sem-\(s)"); await key(k, s); check("tecla \(s.uppercased()) esconde e mostra", off && f()) }
         e.go(2); await wait(0.3); let had = e.spreads[2]; e.saveNow(); check("aviso de salvo", !e.saving && e.savedAt != nil); e.clearSpread(); check("aviso muda para salvando", e.saving); await wait(1.4); check("e volta para salvo", !e.saving && !e.unsaved)
         check("limpar a lâmina", e.spreads.count == 3 && e.spreads[2].items.isEmpty && e.shots.count == 100); snap("55-limpa"); e.undo(); check("⌘Z devolve a lâmina", e.spreads[2] == had)
-        pop.menu([PopItem("Limpar esta lâmina", icon: "eraser") {}, PopItem("Limpar o álbum inteiro…", icon: "trash", line: true) {}], under: CGRect(x: 400, y: 56, width: 91, height: 28), owner: "Limpar"); await wait(0.4); snap("56-menu-limpar"); pop.close()
+        pop.menu([PopItem("Limpar esta lâmina", icon: .eraser) {}, PopItem("Limpar o álbum inteiro…", icon: .trash, line: true) {}], under: CGRect(x: 400, y: 56, width: 91, height: 28), owner: "Limpar"); await wait(0.4); snap("56-menu-limpar"); pop.close()
         m.show(.limpar); await wait(0.5); snap("57-limpar"); check("limpar tudo pede confirmação", m.dialog == .limpar && e.spreads.count == 3); m.hide(); await wait(0.3)
         let all = e.spreads; e.clearAlbum(); check("limpar o álbum mantém as fotos", e.spreads.isEmpty && e.shots.count == 100); await wait(1.2)
         let vs = Backups.versions(u); check("limpar guarda uma versão antes", vs.contains { $0.project.spreads == all }); m.show(.versoes); await wait(0.6); snap("58-versoes"); m.hide(); await wait(0.3)
@@ -305,7 +346,7 @@ import ComposeCore
         e.remove([e.spreads[0].items[0].id]); check("tirar da lâmina guarda a frase", e.phrases.contains { $0.id == id } && e.useCount[id] == nil); e.go(1); e.placePhrase(id); check("colocar de volta", e.useCount[id] == 1)
         e.go(e.spreads.count); e.placePhrase(.monograma); await wait(0.3); check("na área vazia, cria uma lâmina", e.spreads.last?.items.count == 1 && isPhrase(e.spreads.last!.items[0]))
         e.enter(.editar); await wait(0.3); let z = e.current!.items.count; e.placePhrase(.frase); check("na edição livre também", e.current?.items.count == z + 1); e.enter(.montar)
-        m.show(.exportar); await wait(0.5); snap("60-exportar"); m.hide(); await wait(0.3); m.show(.montagem); await wait(1.5); snap("60-montagem"); m.hide(); await wait(0.3); for (k, t) in [PrefTab.geral, .interacao, .inspetor, .qualidade].enumerated() { m.show(.preferencias(t)); await wait(0.5); snap("60-pref\(k)"); m.hide(); await wait(0.3) }
+        m.show(.exportar); await wait(0.5); snap("60-exportar"); m.hide(); await wait(0.3); m.show(.montagem); await wait(1.5); snap("60-montagem"); m.hide(); await wait(0.3); for (k, t) in PrefTab.all.map(\.0).enumerated() { m.show(.preferencias(t)); await wait(0.5); snap("60-pref\(k)"); m.hide(); await wait(0.3) }
         e.tab = .fotos; e.go(2); await wait(0.3); if let i = e.spreads[2].items.first(where: { !isPhrase($0) }) { e.selection = [i.id] }; await wait(0.5); snap("60-foto"); e.selection = []
         pop.pick([PopItem("20 × 20 cm") {}, PopItem("25 × 25 cm") {}, PopItem("30 × 30 cm", on: true) {}], under: CGRect(x: 1408, y: 599, width: 136, height: 28), owner: "x"); await wait(0.4); snap("60-check"); pop.close(); await wait(0.2)
         for th in [Theme.grafite, .claro] { ThemeStore.shared.theme = th; e.tab = .fotos; pop.filters(e, under: CGRect(x: 560, y: bar.y - 14, width: 126, height: 28)); await wait(0.5); snap("51-\(th.rawValue)") }; pop.close(); ThemeStore.shared.theme = .preto

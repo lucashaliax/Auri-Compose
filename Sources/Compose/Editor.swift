@@ -162,7 +162,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         switch r {
         case .success:
             lastSave = when; savedAt = when; if !pendingChange { saving = false }
-            if unsaved { unsaved = false; if !closed { say("O disco voltou. Projeto gravado.") } }
+            if unsaved { unsaved = false; problem = nil; if !closed { say("O disco voltou. Projeto gravado.") } }
             retryTask?.cancel(); retryTask = nil; noteRecent()
         case .failure:
             if !unsaved { unsaved = true; if !closed { problem = "Não consegui gravar o projeto no disco dele. Suas mudanças estão guardadas neste Mac, e eu gravo lá assim que o disco voltar. Pode continuar." } }
@@ -241,11 +241,11 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
 
     func go(_ i: Int, animate: Bool = true) {
         let n = min(max(i, 0), mode == .ver ? max(0, project.spreads.count - 1) : project.spreads.count)
-        withAnimation(animate ? Motion.move : nil) { active = n; scroll = CGFloat(n); timelineScroll = 0; preview = nil; panning = nil }
+        withAnimation(animate ? Motion.open : nil) { active = n; scroll = CGFloat(n); timelineScroll = 0; preview = nil; panning = nil }
         if libraryOpen, !project.spreads.indices.contains(n) { closeLibrary() }
     }
     func enter(_ m: Mode) {
-        withAnimation(Motion.screen) {
+        withAnimation(Motion.open) {
             if m == .ver { selection = []; textSelection = nil; if active >= project.spreads.count { active = max(0, project.spreads.count - 1); scroll = CGFloat(active) } }
             mode = m; libraryOpen = false; preview = nil; panning = nil
         }
@@ -260,9 +260,9 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     func wheel(_ d: CGFloat) {
         scroll = min(max(scroll + d, -0.3), CGFloat(project.spreads.count) + 0.3)
         let n = min(max(Int(scroll.rounded()), 0), project.spreads.count)
-        if n != active { withAnimation(Motion.move) { active = n; timelineScroll = 0 }; panning = nil }
+        if n != active { withAnimation(Motion.open) { active = n; timelineScroll = 0 }; panning = nil }
         snapTask?.cancel()
-        snapTask = Task { try? await Task.sleep(for: .milliseconds(110)); if !Task.isCancelled { withAnimation(Motion.move) { scroll = CGFloat(active) } } }
+        snapTask = Task { try? await Task.sleep(for: .milliseconds(110)); if !Task.isCancelled { withAnimation(Motion.open) { scroll = CGFloat(active) } } }
     }
 
     static func apply(_ l: PageLayout, _ s: inout Spread) {
@@ -347,8 +347,8 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         edit { Editor.apply(l, &$0.spreads[self.active]) }
         preview = nil
     }
-    func openLibrary() { guard current?.items.isEmpty == false else { say("Coloque fotos na lâmina para ver os layouts."); return }; withAnimation(Motion.move) { libraryOpen = true; panning = nil } }
-    func closeLibrary() { withAnimation(Motion.move) { libraryOpen = false; preview = nil } }
+    func openLibrary() { guard current?.items.isEmpty == false else { say("Coloque fotos na lâmina para ver os layouts."); return }; withAnimation(Motion.open) { libraryOpen = true; panning = nil } }
+    func closeLibrary() { withAnimation(Motion.close) { libraryOpen = false; preview = nil } }
 
     /// Borda padrão do álbum. Muda também as fotos que seguiam o padrão anterior.
     func setBorder(_ pt: CGFloat? = nil, hex: Int? = nil) {
@@ -477,15 +477,15 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         edit { p in p.spreads[i].backgroundPhoto = photo; p.spreads[i].backgroundOpacity = 1 }
         picked = []
     }
-    func removeSpread(_ i: Int) { edit { p in if p.spreads.indices.contains(i) { p.spreads.remove(at: i) } }; go(min(active, max(0, project.spreads.count - 1))) }
+    func removeSpread(_ i: Int) { edit(animation: Motion.open) { p in if p.spreads.indices.contains(i) { p.spreads.remove(at: i) } }; go(min(active, max(0, project.spreads.count - 1))) }
     func moveSpread(_ from: Int, to: Int) {
         guard from != to, project.spreads.indices.contains(from) else { return }
-        edit { p in let s = p.spreads.remove(at: from); p.spreads.insert(s, at: min(max(to, 0), p.spreads.count)) }
+        edit(animation: Motion.open) { p in let s = p.spreads.remove(at: from); p.spreads.insert(s, at: min(max(to, 0), p.spreads.count)) }
         go(min(max(to, 0), project.spreads.count - 1))
     }
     func duplicate(_ i: Int) {
         guard project.spreads.indices.contains(i) else { return }
-        edit { p in
+        edit(animation: Motion.open) { p in
             var s = p.spreads[i]; s.id = UUID(); for k in s.items.indices { s.items[k].id = UUID() }; for k in s.texts.indices { s.texts[k].id = UUID() }
             p.spreads.insert(s, at: i + 1)
         }
@@ -501,7 +501,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     func clearAlbum() {
         guard !project.spreads.isEmpty else { return }
         keepVersion(); if libraryOpen { closeLibrary() }
-        let n = project.spreads.count; edit { $0.spreads = [] }
+        let n = project.spreads.count; edit(animation: Motion.open) { $0.spreads = [] }
         selection = []; textSelection = nil; panning = nil; go(0); say("\(n) \(n == 1 ? "lâmina limpa" : "lâminas limpas"). ⌘Z desfaz.")
     }
     private func keepVersion() { var p = project; p.modified = Date(); if let d = try? p.data() { let u = url; Backups.queue.sync { Backups.keep(d, u, every: 0) } } }
@@ -516,10 +516,10 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         }
         layoutCache = [:]; selection = []; go(min(active, max(0, project.spreads.count - 1))); say("Versão recuperada. ⌘Z volta ao que estava.")
     }
-    func toggleBrowser() { withAnimation(Motion.panel) { showBrowser.toggle() } }
-    func toggleInspector() { withAnimation(Motion.panel) { showInspector.toggle() } }
-    func toggleTimeline() { withAnimation(Motion.panel) { showTimeline.toggle() } }
-    func blankSpread(at i: Int) { edit { $0.spreads.insert(Spread(), at: min(i, $0.spreads.count)) }; go(i) }
+    func toggleBrowser() { withAnimation(Motion.open) { showBrowser.toggle() } }
+    func toggleInspector() { withAnimation(Motion.open) { showInspector.toggle() } }
+    func toggleTimeline() { withAnimation(Motion.open) { showTimeline.toggle() } }
+    func blankSpread(at i: Int) { edit(animation: Motion.open) { $0.spreads.insert(Spread(), at: min(i, $0.spreads.count)) }; go(i) }
 
     /// Corta a lâmina `i` antes da foto `k`.
     func cut(_ i: Int, before k: Int) {
@@ -593,12 +593,12 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
                 var s = Spread(); s.items = [it]; p.spreads.insert(s, at: at); self.relayout(&p, at)
             }
         }
-        picked = []; go(at); withAnimation(Motion.dim) { phraseID = n.id; textSelection = nil; selection = [it.id] }
+        picked = []; go(at); withAnimation(Motion.hover) { phraseID = n.id; textSelection = nil; selection = [it.id] }
     }
     /// Leva até a lâmina onde a frase está.
     func showPhrase(_ id: UUID) {
         guard let i = project.spreads.firstIndex(where: { $0.items.contains { $0.photoID == id } }), let k = project.spreads[i].items.first(where: { $0.photoID == id }) else { return }
-        if i != active { go(i) }; withAnimation(Motion.dim) { phraseID = id; textSelection = nil; selection = [k.id] }
+        if i != active { go(i) }; withAnimation(Motion.hover) { phraseID = id; textSelection = nil; selection = [k.id] }
     }
     /// Aproveita o nome do projeto e a data das fotos.
     private func fill(_ f: inout Phrase, _ m: Phrase.Model) {
@@ -767,7 +767,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             guard !closed else { return }
             let away = todo.filter { !FileManager.default.fileExists(atPath: $0.path) }.map(\.id)
             if !away.isEmpty { away.forEach { r[$0] = nil }; lost.formUnion(away) }
-            withAnimation(Motion.move) { for i in project.photos.indices { if let s = r[project.photos[i].id] { project.photos[i].subject = s } }; refreshMaps() }
+            withAnimation(Motion.open) { for i in project.photos.indices { if let s = r[project.photos[i].id] { project.photos[i].subject = s } }; refreshMaps() }
             save()
         }
     }

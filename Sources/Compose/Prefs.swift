@@ -48,20 +48,37 @@ func pickFolder(_ prompt: String = "Usar esta pasta") -> URL? {
 }
 func shortPath(_ p: String) -> String { p.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
 
-enum PrefTab: Hashable { case geral, interacao, inspetor, qualidade, sobre }
+enum PrefTab: Hashable { case geral, interacao, inspetor, qualidade, atalhos, sobre
+    static let all: [(PrefTab, String, Glyph)] = [(.geral, "Geral", .gear), (.interacao, "Interação", .cursor), (.inspetor, "Inspetor", .panel), (.qualidade, "Imagem", .photo), (.atalhos, "Atalhos", .keys), (.sobre, "Sobre", .info)]
+}
 
 struct PrefsDialog: View {
     @State var tab = PrefTab.geral
     @Bindable private var p = Prefs.shared
     @State private var cache: Int64?
     @State private var updates = Updates.shared
+    @State private var keys = Shortcuts.shared
     var body: some View {
-        DialogShell(title: "Preferências", close: AppModel.shared.hide) {
-            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Imagem"), (.sobre, "Sobre")], value: $tab, fill: true)
-            ZStack(alignment: .topLeading) {
-                switch tab { case .geral: geral.transition(.opacity); case .interacao: interacao.transition(.opacity); case .inspetor: inspetor.transition(.opacity); case .qualidade: qualidade.transition(.opacity); case .sobre: sobre.transition(.opacity) }
-            }.frame(maxHeight: .infinity, alignment: .top)
-        } footer: { Text("Tudo é salvo na hora").font(.ui(11)).foregroundStyle(Mira.dim); Spacer(); Button("Concluir") { AppModel.shared.hide() }.buttonStyle(MainButton()) }
+        DialogFrame(title: "Preferências", width: 800, close: AppModel.shared.hide) {
+            HStack(spacing: 0) {
+                VStack(spacing: 3) {
+                    ForEach(PrefTab.all, id: \.0) { t, s, g in
+                        let on = tab == t
+                        Button { withAnimation(Motion.open) { tab = t } } label: {
+                            HStack(spacing: 10) { Ico(g); Text(s).font(.ui(12, on ? .semibold : .regular)); Spacer(minLength: 0) }.foregroundStyle(on ? Mira.t1 : Mira.mute).padding(.horizontal, 11).frame(height: 34)
+                        }.buttonStyle(LineButton(on: on)).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
+                }.padding(12).frame(width: 170).background(Mira.rail)
+                Rectangle().fill(Mira.line).frame(width: 1)
+                ZStack(alignment: .topLeading) {
+                    switch tab { case .geral: geral.transition(.opacity); case .interacao: interacao.transition(.opacity); case .inspetor: inspetor.transition(.opacity); case .qualidade: qualidade.transition(.opacity); case .atalhos: ShortcutPrefs().transition(.opacity); case .sobre: sobre.transition(.opacity) }
+                }.frame(width: 581, height: 380, alignment: .topLeading).padding(24)
+            }.frame(height: 428)
+        } footer: {
+            if tab == .atalhos { Button("Voltar ao padrão") { keys.capture = nil; keys.restore() }.buttonStyle(PlainButton(width: Size.second)).disabled(keys.isStandard) } else { Text("Tudo é salvo na hora").font(.ui(11)).foregroundStyle(Mira.dim) }
+            Spacer(); Button("Concluir") { AppModel.shared.hide() }.buttonStyle(MainButton())
+        }
     }
 
     private var geral: some View {
@@ -79,7 +96,8 @@ struct PrefsDialog: View {
                 Check(name: "Permitir usar a mesma foto mais de uma vez", on: $p.reuse)
                 Check(name: "Abrir a pasta depois de exportar", on: $p.reveal)
             }
-            HStack(spacing: 12) { Text("Tema").font(.ui(12)).foregroundStyle(Mira.mute); Seg(items: Theme.allCases.map { ($0, $0.title) }, value: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) }
+            HStack { Text("Guia do app").font(.ui(12)).foregroundStyle(Mira.t1); Spacer(); Button("Ver agora") { AppModel.shared.startTour() }.buttonStyle(PlainButton(width: Size.second)) }
+            HStack { Text("Tema").font(.ui(12)).foregroundStyle(Mira.t1); Spacer(); Seg(items: Theme.allCases.map { ($0, $0.title) }, value: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) }
         }
     }
     private func measure() { Task { cache = await Task.detached { Files.cacheSize() }.value } }
@@ -117,7 +135,8 @@ struct PrefsDialog: View {
             }.padding(.top, 8).padding(.bottom, 22)
             Rectangle().fill(Mira.line).frame(height: 1)
             HStack(spacing: 8) {
-                Button("Procurar atualização") { updates.check() }.buttonStyle(PlainButton(width: 150)).disabled(updates.state == .checking)
+                if case .found(let v) = updates.state { Button("Instalar a \(v)") { updates.install(v) }.buttonStyle(MainButton(width: 150)) }
+                else { Button("Procurar atualização") { updates.check() }.buttonStyle(PlainButton(width: 150)).disabled(updates.working) }
                 Button("Abrir no GitHub") { NSWorkspace.shared.open(Updates.page) }.buttonStyle(PlainButton(width: 150))
             }.padding(.top, 22)
             // O lugar da resposta já existe antes dela.
@@ -139,7 +158,7 @@ struct FolderRow: View {
     var path: String, change: () -> Void
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "folder").foregroundStyle(Mira.mute)
+            Ico(.folder).foregroundStyle(Mira.mute)
             Text(shortPath(path)).font(.mono(11)).foregroundStyle(Mira.t2).lineLimit(1).truncationMode(.middle); Spacer()
             Button("Escolher", action: change).buttonStyle(PlainButton(width: Size.second))
         }.padding(.leading, 12).padding(.trailing, 7).frame(height: 42).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Mira.line2))

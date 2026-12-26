@@ -5,11 +5,11 @@ import ComposeCore
 // Os menus do app, com o desenho e o comportamento dos do Select: painel próprio, linhas de 30, clicar fora ou Esc fecha.
 
 struct PopItem {
-    var title: String, icon = "", key = "", on = false
+    var title: String, icon: Glyph?, key = "", on = false
     /// Um traço antes desta linha.
     var line = false, disabled = false
     var action: () -> Void
-    init(_ title: String, icon: String = "", key: String = "", on: Bool = false, line: Bool = false, disabled: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, icon: Glyph? = nil, key: String = "", on: Bool = false, line: Bool = false, disabled: Bool = false, action: @escaping () -> Void) {
         self.title = title; self.icon = icon; self.key = key; self.on = on; self.line = line; self.disabled = disabled; self.action = action
     }
 }
@@ -42,13 +42,13 @@ struct Pop: Identifiable {
     func menu(_ l: [PopItem], at p: CGPoint) { menu(l, under: CGRect(origin: p, size: .zero), owner: "") }
     func menu(_ l: [PopItem], under r: CGRect, owner: String) {
         guard !l.isEmpty else { return }
-        let w = l.map { Self.text($0.title) + ($0.icon.isEmpty ? 0 : 29) + ($0.key.isEmpty ? 0 : Self.text($0.key) + 30) }.max() ?? 0
-        open(Pop(spot: r, owner: owner, kind: .items(l, checks: false), width: max(200, w + 62)))
+        let w = l.map { Self.text($0.title) + ($0.icon == nil ? 0 : 29) + ($0.key.isEmpty ? 0 : Self.text($0.key) + 30) }.max() ?? 0
+        open(Pop(spot: r, owner: owner, kind: .items(l, checks: false), width: max(250, w + 62)))
     }
     func filters(_ e: Editor, under r: CGRect) { open(Pop(spot: r, owner: "Filtros", kind: .filters(e), width: 332)) }
 
-    private func open(_ p: Pop) { frame = .zero; hot = nil; withAnimation(Motion.open) { pop = p } }
-    func close() { if pop != nil { withAnimation(Motion.open) { pop = nil } } }
+    private func open(_ p: Pop) { Tips.shared.hide(); frame = .zero; hot = nil; withAnimation(Motion.open) { pop = p } }
+    func close() { if pop != nil { withAnimation(Motion.close) { pop = nil } } }
     func run(_ i: PopItem) { guard !i.disabled else { return }; close(); i.action() }
 
     /// Setas, Return e Esc. Com um menu aberto, nenhuma tecla chega ao álbum.
@@ -87,12 +87,12 @@ struct PopLayer: View {
         }
     }
     private func panel(_ p: Pop, _ size: CGSize) -> some View {
-        let menu = p.spot.height == 0, gap: CGFloat = menu ? 0 : 6
+        let menu = p.spot.height == 0, gap: CGFloat = menu ? 0 : 9
         let want: CGFloat = switch p.kind { case .items(let l, _): Pops.height(l); case .filters(let e): FilterMenu.height(e) }
         // Abre para baixo; se não couber, para cima; se não couber em nenhum, no lado maior, com rolagem.
-        let below = size.height - p.spot.maxY - gap - 8, above = p.spot.minY - gap - 8, down = want <= below || below >= above || menu
-        let h = menu ? min(want, size.height - 16) : min(want, max(80, down ? below : above))
-        let x = max(8, min(p.spot.minX, size.width - p.width - 8)), y = menu ? max(8, min(p.spot.minY, size.height - h - 8)) : down ? p.spot.maxY + gap : p.spot.minY - gap - h
+        let below = size.height - p.spot.maxY - gap - 12, above = p.spot.minY - gap - 12, down = want <= below || below >= above || menu
+        let h = min(want, 600, menu ? size.height - 24 : max(80, down ? below : above))
+        let x = max(12, min(p.spot.minX, size.width - p.width - 12)), y = menu ? max(12, min(p.spot.minY, size.height - h - 12)) : down ? p.spot.maxY + gap : p.spot.minY - gap - h
         return Group {
             switch p.kind {
             case .items(let l, let c): PopList(list: l, checks: c, scroll: h < want)
@@ -126,11 +126,11 @@ struct PopList: View {
     }
     private func label(_ i: PopItem, _ k: Int) -> some View {
         HStack(spacing: checks ? 8 : 12) {
-            if !i.icon.isEmpty { Image(systemName: i.icon).font(.system(size: 12)).foregroundStyle(Mira.mute).frame(width: 17) }
+            if let g = i.icon { Ico(g, 17).foregroundStyle(Mira.mute) }
             Text(i.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if !i.key.isEmpty { Text(i.key).font(.mono(11)).foregroundStyle(Mira.mute) }
-            if checks { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Mira.t1).opacity(i.on ? 1 : 0).frame(width: 12) }
+            if checks { Ico(.check, 13).foregroundStyle(Mira.t1).opacity(i.on ? 1 : 0).frame(width: 12) }
         }.padding(.horizontal, 7).frame(height: Pops.row).contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 4).fill(Mira.raised2).opacity(s.hot == k ? 1 : 0)).opacity(i.disabled ? 0.45 : 1).animation(Motion.hover, value: s.hot)
     }
@@ -141,7 +141,7 @@ struct FilterMenu: View {
     @Bindable var e: Editor
     static let names = ["vermelho", "amarelo", "verde", "azul", "roxo"]
     static func folders(_ e: Editor) -> [(String, Int)] { Dictionary(grouping: e.shots, by: \.folder).map { ($0.key, $0.value.count) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending } }
-    static func height(_ e: Editor) -> CGFloat { 231 + CGFloat(max(1, folders(e).count)) * Pops.row }
+    static func height(_ e: Editor) -> CGFloat { 235 + CGFloat(max(1, folders(e).count)) * Pops.row }
     var body: some View {
         let stars = Dictionary(grouping: e.shots, by: \.stars).mapValues(\.count), tags = Dictionary(grouping: e.shots, by: { $0.label ?? "" }).mapValues(\.count), folders = Self.folders(e)
         ScrollView {
@@ -149,13 +149,13 @@ struct FilterMenu: View {
                 title("Estrelas").padding(.top, -7)
                 HStack(spacing: 5) {
                     ForEach([5, 4, 3, 2, 1, 0], id: \.self) { n in
-                        Button { flip(&e.starFilter, n) } label: { HStack(spacing: 3) { Text("\(n)").font(.mono(11)); Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(n == 0 ? Mira.faint : Mira.t1) } }
-                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 46.5)).help(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? "Sem estrelas" : n == 1 ? "1 estrela" : "\(n) estrelas").accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
+                        Button { flip(&e.starFilter, n) } label: { HStack(spacing: 3) { Text("\(n)").font(.mono(11)); Ico(.star, 12).foregroundStyle(n == 0 ? Mira.faint : Mira.t1) } }
+                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 46.5)).tip(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? "Sem estrelas" : n == 1 ? "1 estrela" : "\(n) estrelas").accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
                     }
-                }.padding(.horizontal, 7).frame(height: 28)
+                }.padding(.horizontal, 7).frame(height: 30)
                 title("Etiquetas")
                 HStack(spacing: 6) {
-                    ForEach(Self.names + [""], id: \.self) { x in TagDot(color: x.isEmpty ? nil : Mira.label(x), on: e.labelFilter.contains(x)) { flip(&e.labelFilter, x) }.help((x.isEmpty ? "Sem etiqueta" : x.capitalized) + " · " + count(tags[x] ?? 0)).accessibilityLabel(x.isEmpty ? "Sem etiqueta" : x.capitalized) }
+                    ForEach(Self.names + [""], id: \.self) { x in TagDot(color: x.isEmpty ? nil : Mira.label(x), on: e.labelFilter.contains(x)) { flip(&e.labelFilter, x) }.tip((x.isEmpty ? "Sem etiqueta" : x.capitalized) + " · " + count(tags[x] ?? 0)).accessibilityLabel(x.isEmpty ? "Sem etiqueta" : x.capitalized) }
                 }.padding(.horizontal, 3).frame(height: 25)
                 Rectangle().fill(Mira.line).frame(height: 1).padding(.horizontal, 7).padding(.top, 12)
                 title("Pastas")
@@ -178,7 +178,7 @@ struct CheckLine: View {
             HStack(spacing: 10) {
                 Text(title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 Text(num(count)).font(.mono(11)).foregroundStyle(Mira.mute)
-                RoundedRectangle(cornerRadius: 3).fill(on ? Mira.t1 : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Mira.dim, lineWidth: on ? 0 : 1)).overlay { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Mira.ink).opacity(on ? 1 : 0) }.frame(width: 14, height: 14)
+                RoundedRectangle(cornerRadius: 3).fill(on ? Mira.t1 : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Mira.dim, lineWidth: on ? 0 : 1)).overlay { Ico(.check, 12, weight: 2.4).foregroundStyle(Mira.ink).opacity(on ? 1 : 0) }.frame(width: 14, height: 14)
             }.padding(.horizontal, 7).frame(height: Pops.row).contentShape(Rectangle()).background(RoundedRectangle(cornerRadius: 4).fill(Mira.raised2).opacity(over ? 1 : 0))
         }.buttonStyle(.plain).onHover { over = $0 }.animation(Motion.hover, value: over).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -234,13 +234,15 @@ extension View {
     /// Painel de menu: fundo, contorno, canto e sombra do guia.
     func menuPanel() -> some View {
         background(Mira.raised).clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Mira.line2).allowsHitTesting(false))
-            .shadow(color: Mira.isLight ? Color(hex: 0x141618).opacity(0.2) : .black.opacity(0.45), radius: 20, y: 18)
+            .shadow(color: Mira.menuShade, radius: 18, y: 14)
     }
     /// Posição num ZStack alinhado no canto; diferente de `offset`, a animação parte do canto do próprio menu.
     func at(_ x: CGFloat, _ y: CGFloat) -> some View { alignmentGuide(.leading) { _ in -x }.alignmentGuide(.top) { _ in -y } }
 }
 
 extension AnyTransition {
+    /// Janelas: crescem um pouco ao abrir e somem mais rápido.
+    static var dialog: AnyTransition { .asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity), removal: .scale(scale: 0.98).combined(with: .opacity).animation(Motion.close)) }
     /// Cresce um pouco a partir do botão; ao fechar, encolhe, mais rápido.
     static func unfold(_ a: UnitPoint) -> AnyTransition {
         .asymmetric(insertion: .scale(scale: 0.94, anchor: a).combined(with: .opacity).combined(with: .offset(y: a == .bottomLeading ? 6 : -6)),

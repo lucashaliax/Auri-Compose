@@ -15,7 +15,11 @@ import ComposeCore
 
     /// Cópia encontrada para um projeto danificado, à espera da resposta da pessoa.
     var rescue: (url: URL, copy: Project)?
-    var splash = true
+    var splash = true { didSet { if !splash { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.offerTour() } } } }
+    var tour: Tour?
+    /// Pediu para sair com a exportação no meio; e já confirmou.
+    var quitting = false
+    @ObservationIgnored var leaving = false
     /// Para onde voltar quando as Preferências foram abertas de dentro de outra janela.
     @ObservationIgnored private var back: DialogKind?
 
@@ -27,8 +31,9 @@ import ComposeCore
             var p = try Project.load(u), found = false
             if let q = Backups.unsaved(u, than: p) { p = q; found = true }
             guard leave() else { return }
-            withAnimation(Motion.screen) { editor = Editor(project: p, url: u); dialog = nil }
+            withAnimation(Motion.open) { editor = Editor(project: p, url: u); dialog = nil }
             if found { editor?.saveNow(); editor?.say("Recuperei mudanças que não tinham chegado ao disco.") }
+            tour = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.offerTour() }
         } catch ProjectError.newer { problem = "Este projeto foi feito numa versão mais nova do app. Atualize o app para abrir."
         } catch {
             guard FileManager.default.fileExists(atPath: u.path) else { problem = "O projeto não foi encontrado. Confira se o disco está conectado."; return }
@@ -59,7 +64,7 @@ import ComposeCore
         let p = NSOpenPanel(); p.allowedContentTypes = Self.kinds.compactMap { UTType(filenameExtension: $0) }; p.prompt = "Abrir"
         if p.runModal() == .OK, let u = p.url { open(u) }
     }
-    func close() { guard leave() else { return }; withAnimation(Motion.screen) { editor = nil; dialog = nil } }
+    func close() { guard leave() else { return }; withAnimation(Motion.open) { editor = nil; dialog = nil } }
     func show(_ d: DialogKind) {
         // Janelas que dependem de um álbum aberto não aparecem vazias.
         switch d {
@@ -70,11 +75,11 @@ import ComposeCore
         default: break
         }
         if case .preferencias = d, dialog == .exportar { back = .exportar } else { back = nil }
-        Pops.shared.close(); withAnimation(Motion.open) { dialog = d }
+        tour = nil; Tips.shared.hide(); Pops.shared.close(); withAnimation(Motion.open) { dialog = d }
     }
     func hide() { Pops.shared.close(); if dialog == .novo { Palette.shared.close() }; let b = back; back = nil; withAnimation(Motion.close) { dialog = b } }
     /// O álbum que recebe os comandos do menu. Com uma janela aberta por cima, nenhum.
-    var live: Editor? { dialog == nil && !splash ? editor : nil }
+    var live: Editor? { dialog == nil && !splash && notice == nil && tour == nil ? editor : nil }
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
@@ -99,7 +104,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         #endif
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { Keys.handle(e) ? nil : e } } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
-            MainActor.assumeIsolated { guard let w = e.window, w === Delegate.window, let h = w.contentView?.bounds.height else { return e }
+            MainActor.assumeIsolated { Tips.shared.hide(); guard let w = e.window, w === Delegate.window, let h = w.contentView?.bounds.height else { return e }
                 // Clicar fora de um campo termina a digitação, e as setas voltam a valer para a lâmina.
                 if e.type == .leftMouseDown, w.firstResponder is NSText, let hit = w.contentView?.superview?.hitTest(e.locationInWindow), !(hit is NSText), !(hit is NSTextField) { w.makeFirstResponder(nil) }
                 return Pops.shared.click(e, at: CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)) ? nil : e }
@@ -117,8 +122,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let e = AppModel.shared.editor, e.exporting else { return .terminateNow }
-            let a = NSAlert(); a.messageText = "Sair durante a exportação?"; a.informativeText = "As lâminas que já saíram ficam na pasta, mas o álbum estará incompleto."; a.addButton(withTitle: "Continuar exportando"); a.addButton(withTitle: "Sair")
-            return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+            if AppModel.shared.leaving { return .terminateNow }
+            AppModel.shared.quitting = true; return .terminateCancel
         }
     }
     func applicationWillTerminate(_ n: Notification) { MainActor.assumeIsolated { AppModel.shared.editor?.shut() } }
@@ -130,6 +135,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let m = AppModel.shared
         // Seletor de pasta, paleta de cores e avisos recebem as próprias teclas.
         guard NSApp.modalWindow == nil, ev.window == nil || ev.window === Delegate.window else { return false }
+        Tips.shared.hide()
+        if let c = Shortcuts.shared.capture { c(ev); return true }
+        if let n = m.notice {
+            // Confirmar uma ação pede um clique; um aviso simples aceita Return.
+            if ev.keyCode == 53 || n.action == nil && [36, 76].contains(ev.keyCode) { n.close(); return true }
+            return !ev.modifierFlags.contains(.command)
+        }
+        if m.tour != nil, !ev.modifierFlags.contains(.command) {
+            switch ev.keyCode { case 53: m.endTour(skip: true); case 36, 49, 76, 124: m.moveTour(1); case 123: m.moveTour(-1); default: break }
+            return true
+        }
         if Pops.shared.pop != nil { return Pops.shared.key(ev) }
         if m.splash { m.splash = false; return !ev.modifierFlags.contains(.command) }
         if ev.keyCode == 53 {
@@ -142,9 +158,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
         if ev.keyCode == 53 {
             if e.quickLook != nil { withAnimation(Motion.close) { e.quickLook = nil } }
             else if e.libraryOpen { e.closeLibrary() }
-            else if e.panning != nil { withAnimation(Motion.dim) { e.panning = nil } }
+            else if e.panning != nil { withAnimation(Motion.hover) { e.panning = nil } }
             else if e.mode != .montar { e.enter(.montar) }
-            else { withAnimation(Motion.dim) { e.selection = []; e.picked = []; e.textSelection = nil } }
+            else { withAnimation(Motion.hover) { e.selection = []; e.picked = []; e.textSelection = nil } }
             return true
         }
         if f == .command, ev.keyCode == 126 { e.add(e.filtered.filter { e.picked.contains($0.id) }.map(\.id), to: e.active); return true }
@@ -174,16 +190,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
             if e.mode == .ver { return true }
             if let t = e.textSelection { e.removeText(t) } else if !e.selection.isEmpty { e.remove(e.selection) } else { return false }
         default:
+            let cut = Shortcuts.shared.command(ch)
             if e.mode != .ver, !ev.isARepeat, !e.libraryOpen {
-                switch ch { case "r": e.toggleBrowser(); return true; case "i": e.toggleInspector(); return true; case "t" where e.mode == .montar: e.toggleTimeline(); return true; default: break }
+                switch cut { case .fotos: e.toggleBrowser(); return true; case .painel: e.toggleInspector(); return true; case .timeline where e.mode == .montar: e.toggleTimeline(); return true; default: break }
             }
             guard e.mode == .montar else { return false }
-            switch ch {
-            case "q": e.stepPage(.left, -1)
-            case "a": e.stepPage(.left, 1)
-            case "w": e.stepPage(.right, -1)
-            case "s": e.stepPage(.right, 1)
-            case "l": e.libraryOpen ? e.closeLibrary() : e.openLibrary()
+            switch cut {
+            case .esquerdaAnterior: e.stepPage(.left, -1)
+            case .esquerdaProximo: e.stepPage(.left, 1)
+            case .direitaAnterior: e.stepPage(.right, -1)
+            case .direitaProximo: e.stepPage(.right, 1)
+            case .layouts: e.libraryOpen ? e.closeLibrary() : e.openLibrary()
             default: return false
             }
         }
@@ -192,7 +209,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     private static var sum: CGFloat = 0, rolled = Date.distantPast
     static func wheel(_ ev: NSEvent) -> Bool {
-        let m = AppModel.shared
+        let m = AppModel.shared; Tips.shared.hide()
+        if m.tour != nil || m.notice != nil { return true }
         // Rolar dentro do menu rola a lista dele; fora, fecha.
         if Pops.shared.pop != nil, let v = ev.window?.contentView { if Pops.shared.frame.contains(CGPoint(x: ev.locationInWindow.x, y: v.bounds.height - ev.locationInWindow.y)) { return false }; Pops.shared.close() }
         guard m.dialog == nil, !m.splash, let e = m.editor, e.quickLook == nil, ev.window === Delegate.window, let v = ev.window?.contentView, ev.window?.isMainWindow == true || ev.window?.isKeyWindow == true else { return false }
@@ -265,11 +283,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 Divider()
                 Button("Apagar lâmina") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.deleteToBeginningOfLine(nil) } else if let e = m.live, e.mode != .ver { e.removeSpread(e.active) } }.keyboardShortcut(.delete)
             }
+            CommandGroup(replacing: .help) { Button("Guia do Auri Compose") { m.startTour() }.disabled(m.splash || m.notice != nil) }
             CommandGroup(before: .toolbar) {
                 Picker("Tema", selection: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) { ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Button("Mostrar ou esconder fotos  (R)") { m.editor?.toggleBrowser() }.keyboardShortcut("1", modifiers: [.command, .option])
-                Button("Mostrar ou esconder timeline  (T)") { m.editor?.toggleTimeline() }.keyboardShortcut("3", modifiers: [.command, .option])
-                Button("Mostrar ou esconder painel  (I)") { m.editor?.toggleInspector() }.keyboardShortcut("2", modifiers: [.command, .option])
+                Button("Mostrar ou esconder fotos  (\(Shortcuts.shared.show(.fotos)))") { m.editor?.toggleBrowser() }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button("Mostrar ou esconder timeline  (\(Shortcuts.shared.show(.timeline)))") { m.editor?.toggleTimeline() }.keyboardShortcut("3", modifiers: [.command, .option])
+                Button("Mostrar ou esconder painel  (\(Shortcuts.shared.show(.painel)))") { m.editor?.toggleInspector() }.keyboardShortcut("2", modifiers: [.command, .option])
             }
         }
     }
@@ -280,8 +299,9 @@ struct Root: View {
     @State private var dropOver = false
     var body: some View {
         ZStack {
-            Mira.bg
-            if let e = m.editor { EditorView(e: e).id(ObjectIdentifier(e)).transition(.opacity.combined(with: .scale(scale: 0.985))) } else { HomeView().transition(.opacity) }
+            Mira.bg.background { WindowSetup() }
+            ZStack { if let e = m.editor { EditorView(e: e).id(ObjectIdentifier(e)).transition(.opacity) } else { HomeView().transition(.opacity) } }
+                .overlayPreferenceValue(Spots.self) { s in TourLayer(spots: s) }
             if let d = m.dialog {
                 Mira.veil.onTapGesture { m.hide() }.transition(.opacity)
                 Group {
@@ -293,21 +313,21 @@ struct Root: View {
                     case .limpar: if let e = m.editor { ClearDialog(e: e) }
                     case .preferencias(let t): PrefsDialog(tab: t)
                     }
-                }.transition(.scale(scale: 0.96).combined(with: .opacity))
+                }.transition(.dialog)
             }
+            ZStack { if let n = m.notice { Mira.veil.onTapGesture(perform: n.close).transition(.opacity); NoticeView(n: n).id(n.id).transition(.dialog) } }.animation(Motion.open, value: m.notice?.id).zIndex(8)
             PopLayer().zIndex(9)
+            TipLayer().zIndex(11)
             if m.splash { Splash { m.splash = false }.zIndex(10) }
             if dropOver { RoundedRectangle(cornerRadius: 12).strokeBorder(Mira.red, lineWidth: 2).padding(6).allowsHitTesting(false).transition(.opacity) }
         }
         .coordinateSpace(.named("root")).ignoresSafeArea()
-        .preferredColorScheme(ThemeStore.shared.theme == .claro ? .light : .dark).tint(Mira.t1)
+        .preferredColorScheme(Mira.isLight ? .light : .dark).tint(Mira.t1)
         .dropDestination(for: URL.self) { urls, _ in
             if let p = urls.first(where: { AppModel.isProject($0) }) { m.open(p); return true }
             guard let e = m.editor else { m.show(.novo); return false }
             e.addFiles(urls); return true
-        } isTargeted: { v in withAnimation(Motion.dim) { dropOver = v } }
-        .alert("Algo não deu certo", isPresented: Binding(get: { m.problem != nil || m.editor?.problem != nil }, set: { if !$0 { m.problem = nil; m.editor?.problem = nil } })) { Button("Entendi") {} } message: { Text(m.problem ?? m.editor?.problem ?? "") }
-        .alert("Recuperar este projeto?", isPresented: Binding(get: { m.rescue != nil }, set: { if !$0 { m.rescue = nil } })) { [r = m.rescue] in Button("Recuperar") { m.rescue = r; m.acceptRescue() }; Button("Cancelar", role: .cancel) { m.rescue = nil } } message: { Text(m.rescueText) }
+        } isTargeted: { v in withAnimation(Motion.hover) { dropOver = v } }
     }
 }
 
