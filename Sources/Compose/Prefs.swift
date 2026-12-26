@@ -48,17 +48,18 @@ func pickFolder(_ prompt: String = "Usar esta pasta") -> URL? {
 }
 func shortPath(_ p: String) -> String { p.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
 
-enum PrefTab: Hashable { case geral, interacao, inspetor, qualidade }
+enum PrefTab: Hashable { case geral, interacao, inspetor, qualidade, sobre }
 
 struct PrefsDialog: View {
     @State var tab = PrefTab.geral
     @Bindable private var p = Prefs.shared
     @State private var cache: Int64?
+    @State private var updates = Updates.shared
     var body: some View {
         DialogShell(title: "Preferências", close: AppModel.shared.hide) {
-            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Qualidade da imagem")], value: $tab, fill: true)
+            Seg(items: [(.geral, "Geral"), (.interacao, "Interação"), (.inspetor, "Inspetor"), (.qualidade, "Imagem"), (.sobre, "Sobre")], value: $tab, fill: true)
             ZStack(alignment: .topLeading) {
-                switch tab { case .geral: geral.transition(.opacity); case .interacao: interacao.transition(.opacity); case .inspetor: inspetor.transition(.opacity); case .qualidade: qualidade.transition(.opacity) }
+                switch tab { case .geral: geral.transition(.opacity); case .interacao: interacao.transition(.opacity); case .inspetor: inspetor.transition(.opacity); case .qualidade: qualidade.transition(.opacity); case .sobre: sobre.transition(.opacity) }
             }.frame(maxHeight: .infinity, alignment: .top)
         } footer: { Text("Tudo é salvo na hora").font(.ui(11)).foregroundStyle(Mira.dim); Spacer(); Button("Concluir") { AppModel.shared.hide() }.buttonStyle(MainButton()) }
     }
@@ -103,6 +104,25 @@ struct PrefsDialog: View {
                 ForEach(Reader.exifFields, id: \.0) { k, n in Check(name: n, on: Binding(get: { p.exif.contains(k) }, set: { if $0 { p.exif.insert(k) } else { p.exif.remove(k) } })) }
             }
         }
+    }
+    private var sobre: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 28) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 104, height: 104).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("AURI COMPOSE").font(.ui(24, .bold)).kerning(3).foregroundStyle(Mira.t1)
+                    Text("Versão \(Updates.version) (\(Updates.build))").font(.mono(12)).foregroundStyle(Mira.mute).padding(.top, 4).textSelection(.enabled)
+                    Text("Desenvolvido para Auri por Lucas Haliax").font(.ui(13, .medium)).foregroundStyle(Mira.t1).padding(.top, 10)
+                }
+            }.padding(.top, 8).padding(.bottom, 22)
+            Rectangle().fill(Mira.line).frame(height: 1)
+            HStack(spacing: 8) {
+                Button("Procurar atualização") { updates.check() }.buttonStyle(PlainButton(width: 150)).disabled(updates.state == .checking)
+                Button("Abrir no GitHub") { NSWorkspace.shared.open(Updates.page) }.buttonStyle(PlainButton(width: 150))
+            }.padding(.top, 22)
+            // O lugar da resposta já existe antes dela.
+            Text(updates.text).font(.ui(12)).foregroundStyle(Mira.mute).lineLimit(2, reservesSpace: true).padding(.top, 18).animation(Motion.open, value: updates.state)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
     private var qualidade: some View {
         VStack(alignment: .leading, spacing: 18) {

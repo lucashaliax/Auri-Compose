@@ -6,8 +6,8 @@
 <key>CFBundleName</key><string>Auri Compose</string>
 <key>CFBundleDisplayName</key><string>Auri Compose</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.5</string>
-<key>CFBundleVersion</key><string>7</string>
+<key>CFBundleShortVersionString</key><string>0.6</string>
+<key>CFBundleVersion</key><string>8</string>
 <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
 <key>CFBundleIconFile</key><string>AuriCompose</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>

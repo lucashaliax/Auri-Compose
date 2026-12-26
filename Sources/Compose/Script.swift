@@ -275,6 +275,9 @@ import ComposeCore
         check("sem Shift, a aresta continua livre", Handle.sized(o, (1, 0), 0.1, 0, keep: false, center: false).height == o.height)
         let r2 = Handle.sized(o, (1, 0), 0.05, 0, keep: true, center: false); e.setRects([it1.id: r2], key: "medir"); e.endGesture(); await key(36); await wait(0.3); check("Return volta e a mudança fica", e.mode == .montar && e.spreads[1].items[1].rect == r2); snap("53-confirmado")
         e.undo(); await wait(0.2); check("um desfazer volta o quadro", e.spreads[1].items[1].rect == o)
+        // Sobre e atualização.
+        check("comparar versões", Updates.newer("0.10", than: "0.9") && Updates.newer("1.0", than: "0.9.9") && !Updates.newer("0.6", than: "0.6") && !Updates.newer("0.5", than: "0.6"))
+        m.show(.preferencias(.sobre)); await wait(0.4); Updates.shared.check(); for _ in 0..<80 { await wait(0.1); if Updates.shared.state != .checking { break } }; check("procurar atualização responde: \(Updates.shared.text)", !Updates.shared.text.isEmpty && Updates.shared.state != .checking); await wait(0.4); snap("61-sobre"); m.hide(); await wait(0.3)
         // Atalhos R, T, I; limpar; versões; aviso de salvo.
         e.selection = []; for (k, s, f) in [(15, "r", { e.showBrowser }), (17, "t", { e.showTimeline }), (34, "i", { e.showInspector })] as [(UInt16, String, () -> Bool)] { await key(k, s); let off = !f(); snap("54-sem-\(s)"); await key(k, s); check("tecla \(s.uppercased()) esconde e mostra", off && f()) }
         e.go(2); await wait(0.3); let had = e.spreads[2]; e.saveNow(); check("aviso de salvo", !e.saving && e.savedAt != nil); e.clearSpread(); check("aviso muda para salvando", e.saving); await wait(1.4); check("e volta para salvo", !e.saving && !e.unsaved)

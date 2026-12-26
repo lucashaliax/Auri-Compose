@@ -229,6 +229,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
         .windowStyle(.hiddenTitleBar).defaultSize(width: 1500, height: 940)
         .commands {
+            CommandGroup(replacing: .appInfo) { Button("Sobre o Auri Compose") { m.show(.preferencias(.sobre)) } }
             CommandGroup(replacing: .appSettings) { Button("Preferências…") { m.show(.preferencias(.geral)) }.keyboardShortcut(",") }
             CommandGroup(replacing: .newItem) {
                 Button("Novo projeto…") { m.show(.novo) }.keyboardShortcut("n")

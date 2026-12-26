@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// A marca: uma lâmina que se parte em duas páginas. A mesma conta do ícone, e a mesma ideia do Select.
+/// A marca: duas placas lado a lado, uma mais alta que a outra. A mesma conta do ícone.
 struct Emblem: View {
-    /// 1 = no lugar; 0 = uma lâmina inteira, antes de partir.
+    /// 0 = as duas alinhadas; 1 = no desnível do ícone. Só a altura muda.
     var split = 1.0
     var body: some View {
         GeometryReader { g in
             // Em 448 de largura por 364 de altura: páginas de 208 x 300, folga de 32 e desnível de 64.
-            let k = g.size.width / 448, w = 208 * k, h = 300 * k, gap = 16 * k * split, off = 32 * k * split
+            let k = g.size.width / 448, w = 208 * k, h = 300 * k, gap = 16 * k, off = 32 * k * split
             ZStack {
                 Rectangle().fill(Mira.t1).frame(width: w, height: h).offset(x: -w / 2 - gap, y: -off)
                 Rectangle().fill(Mira.red).frame(width: w, height: h).offset(x: w / 2 + gap, y: off)
@@ -16,7 +16,7 @@ struct Emblem: View {
     }
 }
 
-/// A abertura, com os tempos do Select: a lâmina se parte, o nome aparece e a tela sai. Um clique ou uma tecla a dispensa.
+/// A abertura, com os tempos do Select: as placas deslizam na vertical, o nome aparece e a tela sai. Um clique ou uma tecla a dispensa.
 struct Splash: View {
     let done: () -> Void
     @State private var split = 0.0
