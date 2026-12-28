@@ -517,7 +517,6 @@ Procurando… => Checking…
 Você já tem a versão mais nova. => You have the latest version.
 A versão {} está disponível. O app fecha e abre de novo sozinho. => Version {} is available. The app closes and opens again by itself.
 Baixando e conferindo a versão {}… => Downloading and checking version {}…
-Este Mac não está conectado ao GitHub. Abra a página para ver as versões. => This Mac is not connected to GitHub. Open the page to see the versions.
 Não consegui falar com o GitHub. Confira a internet e tente de novo. => Could not reach GitHub. Check the internet and try again.
 O app está trabalhando. Espere terminar e tente de novo. => The app is working. Wait for it to finish and try again.
 Não foi possível trocar o app nesta pasta. Nada foi mudado. => The app could not be replaced in this folder. Nothing was changed.

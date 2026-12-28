@@ -33,7 +33,7 @@ Os passos 3 e 4 são só na primeira vez.
 
 ## Atualizar
 
-O app procura versões novas enquanto está aberto e avisa quando sai uma. Um clique em **Atualizar** baixa, troca e abre de novo. Para isso, o Mac precisa estar conectado ao GitHub pelo programa [`gh`](https://cli.github.com). Sem ele, baixe por aqui.
+O app procura versões novas enquanto está aberto e avisa quando sai uma. Um clique em **Atualizar** baixa, confere a assinatura, troca e abre de novo. Seus álbuns não mudam.
 
 ## Baixar
 
