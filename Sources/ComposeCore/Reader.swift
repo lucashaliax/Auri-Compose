@@ -71,21 +71,21 @@ public enum Reader {
         return Calendar(identifier: .gregorian).date(from: c)?.addingTimeInterval(f)
     }
 
-    public static let exifFields: [(String, String)] = [("perfil", "Perfil de cor"), ("dim", "Dimensões"), ("vel", "Velocidade"), ("abe", "Abertura"), ("iso", "ISO"), ("comp", "Compensação"), ("focal", "Distância focal"), ("hora", "Data e hora"), ("cam", "Câmera"), ("lente", "Lente"), ("flash", "Flash")]
+    public static var exifFields: [(String, String)] { [("perfil", tr("Perfil de cor")), ("dim", tr("Dimensões")), ("vel", tr("Velocidade")), ("abe", tr("Abertura##camera")), ("iso", "ISO"), ("comp", tr("Compensação")), ("focal", tr("Distância focal")), ("hora", tr("Data e hora")), ("cam", tr("Câmera")), ("lente", tr("Lente")), ("flash", "Flash")] }
 
     /// Dados da câmera para o painel, lidos na hora.
     public static func exif(_ url: URL) -> [String: String] {
         guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any] else { return [:] }
         let e = p[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-        func dec(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10).replacingOccurrences(of: ".", with: ",") }
-        var o: [String: String] = ["perfil": p[kCGImagePropertyProfileName] as? String ?? "Sem perfil"]
+        func dec(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10).replacingOccurrences(of: ".", with: Language.english ? "." : ",") }
+        var o: [String: String] = ["perfil": p[kCGImagePropertyProfileName] as? String ?? tr("Sem perfil")]
         if let t = e[kCGImagePropertyExifExposureTime] as? Double, t > 0 { o["vel"] = t < 0.4 ? "1/\(Int((1 / t).rounded()))" : dec(t) + " s" }
         if let f = e[kCGImagePropertyExifFNumber] as? Double { o["abe"] = "f/" + dec(f) }
         if let i = (e[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first { o["iso"] = "\(i)" }
         if let c = e[kCGImagePropertyExifExposureBiasValue] as? Double { o["comp"] = dec(c) + " EV" }
         if let f = e[kCGImagePropertyExifFocalLength] as? Double { o["focal"] = dec(f) + " mm" }
         if let l = e[kCGImagePropertyExifLensModel] as? String { o["lente"] = l }
-        if let f = e[kCGImagePropertyExifFlash] as? Int { o["flash"] = f & 1 == 1 ? "Disparou" : "Não" }
+        if let f = e[kCGImagePropertyExifFlash] as? Int { o["flash"] = f & 1 == 1 ? tr("Disparou") : tr("Não") }
         return o
     }
 

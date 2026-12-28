@@ -1,12 +1,13 @@
 import SwiftUI
+import ComposeCore
 
 /// Os atalhos de uma tecla que a pessoa pode trocar.
 enum Shortcut: String, CaseIterable {
     case fotos, timeline, painel, layouts, esquerdaAnterior, esquerdaProximo, direitaAnterior, direitaProximo
     var title: String {
         switch self {
-        case .fotos: "Mostrar ou esconder fotos"; case .timeline: "Mostrar ou esconder timeline"; case .painel: "Mostrar ou esconder painel"; case .layouts: "Biblioteca de layouts"
-        case .esquerdaAnterior: "Página esquerda: anterior"; case .esquerdaProximo: "Página esquerda: próximo"; case .direitaAnterior: "Página direita: anterior"; case .direitaProximo: "Página direita: próximo"
+        case .fotos: tr("Mostrar ou esconder fotos"); case .timeline: tr("Mostrar ou esconder timeline"); case .painel: tr("Mostrar ou esconder painel"); case .layouts: tr("Biblioteca de layouts")
+        case .esquerdaAnterior: tr("Página esquerda: anterior"); case .esquerdaProximo: tr("Página esquerda: próximo"); case .direitaAnterior: tr("Página direita: anterior"); case .direitaProximo: tr("Página direita: próximo")
         }
     }
     var standard: String { switch self { case .fotos: "r"; case .timeline: "t"; case .painel: "i"; case .layouts: "l"; case .esquerdaAnterior: "q"; case .esquerdaProximo: "a"; case .direitaAnterior: "w"; case .direitaProximo: "s" } }
@@ -41,14 +42,14 @@ struct ShortcutPrefs: View {
     @State private var keys = Shortcuts.shared
     @State private var waiting: Shortcut?
     @State private var note = ""
-    private static let fixed = [("Layout anterior e próximo", "↑ ↓"), ("Lâmina anterior e próxima", "← →"), ("Editar a lâmina", "Return"), ("Ver o álbum ou a foto", "Espaço"), ("Tirar da lâmina", "Del"), ("Voltar ou fechar", "Esc")]
+    private static var fixed: [(String, String)] { [(tr("Layout anterior e próximo"), "↑ ↓"), (tr("Lâmina anterior e próxima"), "← →"), (tr("Editar a lâmina"), "Return"), (tr("Ver o álbum ou a foto"), tr("Espaço##tecla")), (tr("Tirar da lâmina"), "Del"), (tr("Voltar ou fechar"), "Esc")] }
     var body: some View {
         let all = Shortcut.allCases
         VStack(alignment: .leading, spacing: 14) {
-            Text(note.isEmpty ? "Clique numa tecla e aperte a nova." : note).font(.ui(12)).foregroundStyle(note.isEmpty || waiting != nil ? Mira.mute : Mira.t1).lineLimit(1)
+            Text(note.isEmpty ? tr("Clique numa tecla e aperte a nova.") : note).font(.ui(12)).foregroundStyle(note.isEmpty || waiting != nil ? Mira.mute : Mira.t1).lineLimit(1)
             HStack(alignment: .top, spacing: 28) { column(Array(all[..<4])); column(Array(all[4...])) }
             Rectangle().fill(Mira.line).frame(height: 1)
-            SectionLabel("Sempre iguais")
+            SectionLabel(tr("Sempre iguais"))
             HStack(alignment: .top, spacing: 28) { fixed(Array(Self.fixed[..<3])); fixed(Array(Self.fixed[3...])) }
         }.onDisappear { keys.capture = nil }
     }
@@ -63,19 +64,19 @@ struct ShortcutPrefs: View {
         VStack(spacing: 2) {
             ForEach(l, id: \.self) { s in
                 let on = waiting == s, k = keys.show(s)
-                Button { on ? stop() : ask(s) } label: { HStack { Text(s.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 6); cap(on ? "Aperte" : k.isEmpty ? "Sem" : k, on, k.isEmpty && !on) }.padding(.horizontal, 8).frame(height: 30) }
-                    .buttonStyle(LineButton()).accessibilityLabel("\(s.title): \(k.isEmpty ? "sem tecla" : k)").accessibilityHint("Troca a tecla")
+                Button { on ? stop() : ask(s) } label: { HStack { Text(s.title).font(.ui(12)).foregroundStyle(Mira.t1).lineLimit(1); Spacer(minLength: 6); cap(on ? tr("Aperte") : k.isEmpty ? tr("Sem") : k, on, k.isEmpty && !on) }.padding(.horizontal, 8).frame(height: 30) }
+                    .buttonStyle(LineButton()).accessibilityLabel("\(s.title): \(k.isEmpty ? tr("sem tecla") : k)").accessibilityHint(tr("Troca a tecla"))
             }
         }.frame(maxWidth: .infinity)
     }
     private func stop() { waiting = nil; note = ""; keys.capture = nil }
     private func ask(_ s: Shortcut) {
-        waiting = s; note = "Aperte a nova tecla. Esc cancela, Delete deixa sem tecla."
+        waiting = s; note = tr("Aperte a nova tecla. Esc cancela, Delete deixa sem tecla.")
         keys.capture = { e in
             if e.keyCode == 53 { return stop() }
-            guard let k = e.keyCode == 51 || e.keyCode == 117 ? "" : Shortcuts.read(e) else { note = "Esta tecla não pode ser usada. Tente outra."; return }
+            guard let k = e.keyCode == 51 || e.keyCode == 117 ? "" : Shortcuts.read(e) else { note = tr("Esta tecla não pode ser usada. Tente outra."); return }
             let o = keys.set(s, k); stop()
-            if let o { note = "\(k.uppercased()) já é de “\(o.title)”. Troque aquela primeiro." }
+            if let o { note = tr("\(k.uppercased()) já é de “\(o.title)”. Troque aquela primeiro.") }
         }
     }
 }

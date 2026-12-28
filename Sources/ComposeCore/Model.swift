@@ -24,7 +24,7 @@ public struct Photo: Codable, Identifiable, Hashable, Sendable {
     }
     public init(phrase: Phrase) { path = ""; width = 1000; height = 1000; self.phrase = phrase }
     public var url: URL { URL(fileURLWithPath: path) }
-    public var name: String { if let f = phrase { return f.text.isEmpty ? "Frase" : f.text }; return url.deletingPathExtension().lastPathComponent }
+    public var name: String { if let f = phrase { return f.text.isEmpty ? tr("Frase") : f.text }; return url.deletingPathExtension().lastPathComponent }
     public var folder: String { url.deletingLastPathComponent().lastPathComponent }
     public var aspect: CGFloat { CGFloat(max(width, 1)) / CGFloat(max(height, 1)) }
     public var orientation: Character { aspect > 1.05 ? "H" : aspect < 0.95 ? "V" : "Q" }
@@ -45,7 +45,7 @@ public struct Crop: Codable, Hashable, Sendable {
 /// Ajustes de tonalidade, só no álbum. A foto original não muda.
 public struct Tone: Codable, Hashable, Sendable {
     public enum BW: String, Codable, CaseIterable, Sendable { case original, neutro, suave, contraste, quente
-        public var title: String { switch self { case .original: "Original"; case .neutro: "P&B neutro"; case .suave: "P&B suave"; case .contraste: "P&B contrastado"; case .quente: "P&B quente" } }
+        public var title: String { switch self { case .original: "Original"; case .neutro: tr("P&B neutro"); case .suave: tr("P&B suave"); case .contraste: tr("P&B contrastado"); case .quente: tr("P&B quente") } }
     }
     public var brightness: Double = 0
     public var contrast: Double = 0
@@ -55,8 +55,8 @@ public struct Tone: Codable, Hashable, Sendable {
 }
 
 public enum LayoutFilter: String, Codable, CaseIterable, Sendable { case todos, semQuadrados, so32
-    public var title: String { switch self { case .todos: "Todos os modelos"; case .semQuadrados: "Sem molduras quadradas"; case .so32: "Só molduras 3:2" } }
-    public var short: String { switch self { case .todos: "Todos"; case .semQuadrados: "Sem quadrados"; case .so32: "Só 3:2" } }
+    public var title: String { switch self { case .todos: tr("Todos os modelos"); case .semQuadrados: tr("Sem molduras quadradas"); case .so32: tr("Só molduras 3:2") } }
+    public var short: String { switch self { case .todos: tr("Todos"); case .semQuadrados: tr("Sem quadrados"); case .so32: tr("Só 3:2") } }
     /// Se um quadro com esta proporção é permitido.
     public func allows(_ a: CGFloat) -> Bool {
         switch self { case .todos: true; case .semQuadrados: a < 0.9 || a > 1.11; case .so32: abs(a - 1.5) < 0.05 || abs(a - 2 / 3) < 0.025 }
@@ -64,7 +64,7 @@ public enum LayoutFilter: String, Codable, CaseIterable, Sendable { case todos, 
 }
 
 public enum Unit: String, Codable, CaseIterable, Sendable { case cm, mm, pol
-    public var title: String { switch self { case .cm: "Centímetros"; case .mm: "Milímetros"; case .pol: "Polegadas" } }
+    public var title: String { switch self { case .cm: tr("Centímetros"); case .mm: tr("Milímetros"); case .pol: tr("Polegadas") } }
     public func show(_ cm: CGFloat) -> Double { Double(self == .cm ? cm : self == .mm ? cm * 10 : cm / 2.54) }
     public func toCM(_ v: Double) -> CGFloat { CGFloat(self == .cm ? v : self == .mm ? v / 10 : v * 2.54) }
 }
@@ -85,7 +85,7 @@ public struct Item: Codable, Identifiable, Hashable, Sendable {
 public struct TextItem: Codable, Identifiable, Hashable, Sendable {
     public enum Align: String, Codable, Sendable, CaseIterable { case left, center, right }
     public var id = UUID()
-    public var text = "Texto"
+    public var text = tr("Texto")
     public var rect: CGRect
     public var font = "Inter Tight"
     public var sizePt: CGFloat = 24

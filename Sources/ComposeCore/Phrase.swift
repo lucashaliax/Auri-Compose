@@ -5,10 +5,10 @@ import AppKit
 public struct Phrase: Codable, Hashable, Sendable {
     /// Desenho da página: como o texto e o floreio se arrumam.
     public enum Model: String, Codable, CaseIterable, Sendable { case frase, abertura, capitulo, citacao, votos, monograma
-        public var title: String { switch self { case .frase: "Frase"; case .abertura: "Abertura"; case .capitulo: "Capítulo"; case .citacao: "Citação"; case .votos: "Votos"; case .monograma: "Monograma" } }
+        public var title: String { switch self { case .frase: tr("Frase"); case .abertura: tr("Abertura"); case .capitulo: tr("Capítulo"); case .citacao: tr("Citação"); case .votos: tr("Votos"); case .monograma: tr("Monograma") } }
     }
     public enum Face: String, Codable, CaseIterable, Sendable { case classica, elegante, manuscrita, moderna
-        public var title: String { switch self { case .classica: "Clássica"; case .elegante: "Elegante"; case .manuscrita: "Manuscrita"; case .moderna: "Moderna" } }
+        public var title: String { switch self { case .classica: tr("Clássica"); case .elegante: tr("Elegante"); case .manuscrita: tr("Manuscrita"); case .moderna: tr("Moderna") } }
         func font(_ size: CGFloat, italic: Bool) -> NSFont {
             let n: String = switch self { case .classica: italic ? "Baskerville-Italic" : "Baskerville"; case .elegante: italic ? "Didot-Italic" : "Didot"; case .manuscrita: "SnellRoundhand"; case .moderna: "InterTight-Regular_Light" }
             return NSFont(name: n, size: size) ?? NSFont(name: "Inter Tight", size: size) ?? .systemFont(ofSize: size, weight: .light)
@@ -27,16 +27,16 @@ public struct Phrase: Codable, Hashable, Sendable {
     public static func make(_ m: Model) -> Phrase {
         var p = Phrase(); p.model = m
         switch m {
-        case .frase: p.text = "e foi ali que tudo começou…"
-        case .abertura: p.text = "Ana & Leo"; p.small = "28 de novembro de 2026"; p.sizePt = 38; p.flourish = .folhas; p.flourishScale = 0.8
-        case .capitulo: p.text = "Cerimônia"; p.sizePt = 17; p.flourish = .fio; p.flourishScale = 0.7
-        case .citacao: p.text = "Guardar é um jeito de continuar vivendo."; p.sizePt = 28; p.flourish = .duplo
-        case .votos: p.text = "Prometo rir das mesmas histórias, dividir o último pedaço e escolher você nos dias fáceis e, principalmente, nos outros."; p.small = "Votos"; p.sizePt = 15; p.flourish = .coracao; p.flourishScale = 0.7
+        case .frase: p.text = tr("e foi ali que tudo começou…")
+        case .abertura: p.text = "Ana & Leo"; p.small = tr("28 de novembro de 2026"); p.sizePt = 38; p.flourish = .folhas; p.flourishScale = 0.8
+        case .capitulo: p.text = tr("Cerimônia"); p.sizePt = 17; p.flourish = .fio; p.flourishScale = 0.7
+        case .citacao: p.text = tr("Guardar é um jeito de continuar vivendo."); p.sizePt = 28; p.flourish = .duplo
+        case .votos: p.text = tr("Prometo rir das mesmas histórias, dividir o último pedaço e escolher você nos dias fáceis e, principalmente, nos outros."); p.small = tr("Votos"); p.sizePt = 15; p.flourish = .coracao; p.flourishScale = 0.7
         case .monograma: p.text = "A & L"; p.small = "2026"; p.sizePt = 34; p.flourish = .guirlanda; p.flourishScale = 1.2
         }
         return p
     }
-    public static let ideas = ["e foi ali que tudo começou…", "um dia inteiro dentro de um olhar", "o resto do mundo podia esperar", "nós, para sempre", "a casa agora tem dois nomes", "guardar é um jeito de continuar vivendo", "com quem a gente ama, o tempo é pouco", "o melhor lugar é do seu lado"]
+    public static var ideas: [String] { [tr("e foi ali que tudo começou…"), tr("um dia inteiro dentro de um olhar"), tr("o resto do mundo podia esperar"), tr("nós, para sempre"), tr("a casa agora tem dois nomes"), tr("guardar é um jeito de continuar vivendo"), tr("com quem a gente ama, o tempo é pouco"), tr("o melhor lugar é do seu lado")] }
 
     /// Desenha dentro de `r`, com o zero no alto. `pt` é quanto vale um ponto impresso nesta escala.
     public func draw(in c: CGContext, _ r: CGRect, pt: CGFloat) {
@@ -87,7 +87,7 @@ public struct Phrase: Codable, Hashable, Sendable {
         let f = main(s, .black).attributes(at: 0, effectiveRange: nil)
         return shown.split(whereSeparator: \.isWhitespace).allSatisfy { NSAttributedString(string: String($0), attributes: f).size().width <= w }
     }
-    private var shown: String { let t = text.isEmpty ? "Escreva a frase" : text; return model == .capitulo ? t.uppercased() : t }
+    private var shown: String { let t = text.isEmpty ? tr("Escreva a frase") : text; return model == .capitulo ? t.uppercased() : t }
     private func size(_ a: NSAttributedString, _ w: CGFloat) -> CGSize { let b = a.boundingRect(with: CGSize(width: w, height: 10_000), options: [.usesLineFragmentOrigin, .usesFontLeading]); return CGSize(width: ceil(b.width), height: ceil(b.height)) }
     private func style(_ line: CGFloat) -> NSParagraphStyle { let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineHeightMultiple = line; return p }
     private func main(_ s: CGFloat, _ c: NSColor) -> NSAttributedString {
@@ -103,7 +103,7 @@ public struct Phrase: Codable, Hashable, Sendable {
 /// Floreios desenhados pelo próprio app, em traço. Nenhum vem de banco de imagens.
 public enum Flourish: String, Codable, CaseIterable, Sendable {
     case nenhum, ramo, duplo, oliveira, lavanda, folhas, fio, coracao, arabesco, aliancas, guirlanda
-    public var title: String { switch self { case .nenhum: "Nenhum"; case .ramo: "Ramo"; case .duplo: "Ramo duplo"; case .oliveira: "Oliveira"; case .lavanda: "Lavanda"; case .folhas: "Folhas"; case .fio: "Fio"; case .coracao: "Coração"; case .arabesco: "Arabesco"; case .aliancas: "Alianças"; case .guirlanda: "Guirlanda" } }
+    public var title: String { switch self { case .nenhum: tr("Nenhum"); case .ramo: tr("Ramo"); case .duplo: tr("Ramo duplo"); case .oliveira: tr("Oliveira"); case .lavanda: tr("Lavanda"); case .folhas: tr("Folhas"); case .fio: tr("Fio"); case .coracao: tr("Coração"); case .arabesco: tr("Arabesco"); case .aliancas: tr("Alianças"); case .guirlanda: tr("Guirlanda") } }
     /// Altura dividida pela largura.
     public var ratio: CGFloat { switch self { case .nenhum: 0; case .ramo, .oliveira: 0.3; case .duplo: 0.2; case .lavanda: 0.26; case .folhas: 0.16; case .fio: 0.05; case .coracao: 0.12; case .arabesco: 0.2; case .aliancas: 0.24; case .guirlanda: 1 } }
 

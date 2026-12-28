@@ -3,7 +3,7 @@ import Foundation
 public enum Moment: String, Codable, Sendable, CaseIterable {
     case making, decoration, ceremony, portraits, reception
     public var title: String {
-        switch self { case .making: "Making of"; case .decoration: "Decoração"; case .ceremony: "Cerimônia"; case .portraits: "Retratos"; case .reception: "Recepção" }
+        switch self { case .making: tr("Making of"); case .decoration: tr("Decoração"); case .ceremony: tr("Cerimônia"); case .portraits: tr("Retratos"); case .reception: tr("Recepção") }
     }
 }
 

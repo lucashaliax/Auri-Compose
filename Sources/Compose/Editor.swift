@@ -153,7 +153,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         var p = project; p.modified = Date()
         var d = try? p.data()
         if d == nil { p.heal(); project = p; refreshMaps(); d = try? p.data() }
-        guard let d else { problem = "Não foi possível preparar o projeto para gravar."; return }
+        guard let d else { problem = tr("Não foi possível preparar o projeto para gravar."); return }
         let u = url, when = p.modified; pendingChange = false
         if wait { let r = Backups.queue.sync { Result { try Backups.commit(d, u) } }; saved(r, when) }
         else { Backups.queue.async { let r = Result { try Backups.commit(d, u) }; DispatchQueue.main.async { MainActor.assumeIsolated { self.saved(r, when) } } } }
@@ -162,10 +162,10 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         switch r {
         case .success:
             lastSave = when; savedAt = when; if !pendingChange { saving = false }
-            if unsaved { unsaved = false; problem = nil; if !closed { say("O disco voltou. Projeto gravado.") } }
+            if unsaved { unsaved = false; problem = nil; if !closed { say(tr("O disco voltou. Projeto gravado.")) } }
             retryTask?.cancel(); retryTask = nil; noteRecent()
         case .failure:
-            if !unsaved { unsaved = true; if !closed { problem = "Não consegui gravar o projeto no disco dele. Suas mudanças estão guardadas neste Mac, e eu gravo lá assim que o disco voltar. Pode continuar." } }
+            if !unsaved { unsaved = true; if !closed { problem = tr("Não consegui gravar o projeto no disco dele. Suas mudanças estão guardadas neste Mac, e eu gravo lá assim que o disco voltar. Pode continuar.") } }
             guard !closed, retryTask == nil else { return }
             retryTask = Task { while !Task.isCancelled, unsaved, !closed { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled, unsaved, !closed { write(wait: false) } } }
         }
@@ -318,16 +318,16 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         let k = l.firstIndex { LayoutEngine.signature($0.rects) == sig }
         let n = k.map { ($0 + d + l.count) % l.count } ?? (d > 0 ? 0 : l.count - 1)
         edit { Editor.apply(l[n], &$0.spreads[self.active]) }
-        say("Layout \(n + 1) de \(l.count)")
+        say(tr("Layout \(n + 1) de \(l.count)"))
     }
 
     func stepPage(_ side: Side, _ d: Int) {
         guard let s = current, !s.items.isEmpty else { return }
         let f = spec.W / 2
-        guard !s.items.contains(where: { $0.rect.minX < f - 0.01 && $0.rect.maxX > f + 0.01 }) else { say("Este layout passa pela dobra. Escolha um com páginas separadas."); return }
+        guard !s.items.contains(where: { $0.rect.minX < f - 0.01 && $0.rect.maxX > f + 0.01 }) else { say(tr("Este layout passa pela dobra. Escolha um com páginas separadas.")); return }
         let idx = s.items.indices.filter { (s.items[$0].rect.midX < f) == (side == .left) }
         let p = idx.compactMap { photoMap[s.items[$0].photoID] }
-        guard !p.isEmpty, p.count == idx.count else { say("Esta página está vazia."); return }
+        guard !p.isEmpty, p.count == idx.count else { say(tr("Esta página está vazia.")); return }
         let l = LayoutEngine(spec: spec, gapPt: s.gapPt).pageLayouts(for: p, side: side)
         guard !l.isEmpty else { return }
         let sig = LayoutEngine.signature(idx.map { s.items[$0].rect })
@@ -336,7 +336,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             for (k, i) in idx.enumerated() { p.spreads[self.active].items[i].rect = l[n].rects[k] }
             p.spreads[self.active].layoutID = "pagina"
         }
-        say("Página \(side == .left ? "esquerda" : "direita"): \(n + 1) de \(l.count)")
+        say(tr("Página \(side == .left ? tr("esquerda") : tr("direita")): \(n + 1) de \(l.count)"))
     }
 
     func choose(_ l: PageLayout) {
@@ -347,7 +347,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         edit { Editor.apply(l, &$0.spreads[self.active]) }
         preview = nil
     }
-    func openLibrary() { guard current?.items.isEmpty == false else { say("Coloque fotos na lâmina para ver os layouts."); return }; withAnimation(Motion.open) { libraryOpen = true; panning = nil } }
+    func openLibrary() { guard current?.items.isEmpty == false else { say(tr("Coloque fotos na lâmina para ver os layouts.")); return }; withAnimation(Motion.open) { libraryOpen = true; panning = nil } }
     func closeLibrary() { withAnimation(Motion.close) { libraryOpen = false; preview = nil } }
 
     /// Borda padrão do álbum. Muda também as fotos que seguiam o padrão anterior.
@@ -387,13 +387,13 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     private func allowed(_ ids: [UUID]) -> [UUID] {
         guard !Prefs.shared.reuse else { return ids }
         let r = ids.filter { useCount[$0] == nil || photoMap[$0]?.phrase != nil }
-        if r.count < ids.count { say(r.isEmpty ? "Esta foto já está no álbum." : "\(ids.count - r.count) já estavam no álbum e ficaram de fora.") }
+        if r.count < ids.count { say(r.isEmpty ? tr("Esta foto já está no álbum.") : tr("\(ids.count - r.count) já estavam no álbum e ficaram de fora.")) }
         return r
     }
 
     private func room(_ i: Int, _ n: Int) -> Bool {
         let c = project.spreads.indices.contains(i) ? project.spreads[i].items.count : 0
-        if c + n > LayoutEngine.maxPhotos { say("Cabem até \(LayoutEngine.maxPhotos) fotos por lâmina."); return false }
+        if c + n > LayoutEngine.maxPhotos { say(tr("Cabem até \(LayoutEngine.maxPhotos) fotos por lâmina.")); return false }
         return true
     }
 
@@ -495,14 +495,14 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     func clearSpread() {
         guard let s = current, !s.items.isEmpty || !s.texts.isEmpty || s.backgroundPhoto != nil else { return }
         edit { p in p.spreads[self.active].items = []; p.spreads[self.active].texts = []; p.spreads[self.active].backgroundPhoto = nil; p.spreads[self.active].layoutID = nil }
-        selection = []; textSelection = nil; say("Lâmina \(active + 1) limpa. ⌘Z desfaz.")
+        selection = []; textSelection = nil; say(tr("Lâmina \(active + 1) limpa. ⌘Z desfaz."))
     }
     /// Recomeça o álbum: tira todas as lâminas, e as fotos ficam na galeria. Antes, guarda uma versão.
     func clearAlbum() {
         guard !project.spreads.isEmpty else { return }
         keepVersion(); if libraryOpen { closeLibrary() }
         let n = project.spreads.count; edit(animation: Motion.open) { $0.spreads = [] }
-        selection = []; textSelection = nil; panning = nil; go(0); say("\(n) \(n == 1 ? "lâmina limpa" : "lâminas limpas"). ⌘Z desfaz.")
+        selection = []; textSelection = nil; panning = nil; go(0); say(tr("\(n) \(n == 1 ? tr("lâmina limpa") : tr("lâminas limpas")). ⌘Z desfaz."))
     }
     private func keepVersion() { var p = project; p.modified = Date(); if let d = try? p.data() { let u = url; Backups.queue.sync { Backups.keep(d, u, every: 0) } } }
     /// Volta a montagem a uma versão antiga. O estado de agora vira uma versão, e ⌘Z também desfaz.
@@ -514,7 +514,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             let have = Set(p.photos.filter { $0.phrase == nil }.map(\.id)), old = Dictionary(v.photos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             p.photos = p.photos.map { $0.phrase != nil ? old[$0.id] ?? $0 : $0 } + v.photos.filter { x in !have.contains(x.id) && !p.photos.contains { $0.id == x.id } }
         }
-        layoutCache = [:]; selection = []; go(min(active, max(0, project.spreads.count - 1))); say("Versão recuperada. ⌘Z volta ao que estava.")
+        layoutCache = [:]; selection = []; go(min(active, max(0, project.spreads.count - 1))); say(tr("Versão recuperada. ⌘Z volta ao que estava."))
     }
     func toggleBrowser() { withAnimation(Motion.open) { showBrowser.toggle() } }
     func toggleInspector() { withAnimation(Motion.open) { showInspector.toggle() } }
@@ -561,7 +561,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             if replace { p.spreads = [] }
             for x in g { var s = Spread(); s.items = x.map { self.fresh($0.id) }; p.spreads.append(s); self.relayout(&p, p.spreads.count - 1) }
         }
-        picked = []; go(start); say("\(g.count) lâminas montadas. ⌘Z desfaz.")
+        picked = []; go(start); say(tr("\(g.count) lâminas montadas. ⌘Z desfaz."))
     }
 
     // MARK: Frases
@@ -581,7 +581,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     private func put(_ n: Photo, new: Bool, _ place: PhrasePlace) {
         var place = place, at = min(active, project.spreads.count)
         if place == .here, !project.spreads.indices.contains(at) { place = .newSpread }
-        else if place == .here, project.spreads[at].items.count >= LayoutEngine.maxPhotos { place = .newSpread; say("Esta lâmina está cheia. A frase foi para uma lâmina nova.") }
+        else if place == .here, project.spreads[at].items.count >= LayoutEngine.maxPhotos { place = .newSpread; say(tr("Esta lâmina está cheia. A frase foi para uma lâmina nova.")) }
         let it = Item(photoID: n.id), free = mode == .editar && place == .here
         edit { p in
             if new { p.photos.append(n) }
@@ -605,7 +605,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
         let n = project.name
         if m == .abertura { f.text = n } else { let i = n.split(whereSeparator: { "&+".contains($0) }).compactMap { $0.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } }; if i.count == 2 { f.text = i.joined(separator: " & ") } }
         let dates = shots.compactMap(\.date).sorted()
-        if !dates.isEmpty { let d = dates[dates.count / 2]; f.small = m == .abertura ? d.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "pt_BR"))) : d.formatted(.dateTime.year()) }
+        if !dates.isEmpty { let d = dates[dates.count / 2]; f.small = m == .abertura ? d.formatted(.dateTime.day().month(.wide).year().locale(Language.locale)) : d.formatted(.dateTime.year()) }
     }
     func updatePhrase(_ id: UUID, key: String? = nil, _ f: (inout Phrase) -> Void) {
         guard let k = project.photos.firstIndex(where: { $0.id == id }), var q = project.photos[k].phrase else { return }
@@ -659,19 +659,19 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
     }
     func saveLayout() {
         guard let s = current, !s.items.isEmpty else { return }
-        say(Shelf.shared.addOwn(s.items.map(\.rect), Shelf.seq(photos(s)), spec.W) ? "Layout salvo. Ele aparece primeiro na biblioteca, com as mesmas orientações." : "Você já tem este layout.")
+        say(Shelf.shared.addOwn(s.items.map(\.rect), Shelf.seq(photos(s)), spec.W) ? tr("Layout salvo. Ele aparece primeiro na biblioteca, com as mesmas orientações.") : tr("Você já tem este layout."))
     }
 
     // MARK: Fotos do projeto
 
     func addFiles(_ urls: [URL]) {
-        guard task == nil else { say("Espere a tarefa atual terminar."); return }
+        guard task == nil else { say(tr("Espere a tarefa atual terminar.")); return }
         let have = Set(project.photos.map(\.path))
-        task = TaskState(title: "Importando", done: 0, total: 0); cancelTask = false
+        task = TaskState(title: tr("Importando"), done: 0, total: 0); cancelTask = false
         Task {
             let files = await Task.detached { Reader.collect(urls) }.value.filter { !have.contains($0.path) }
             guard !closed else { return }
-            guard !files.isEmpty else { task = nil; say("Nenhuma foto nova. O app abre JPG, PNG, TIFF, HEIC e PSD."); return }
+            guard !files.isEmpty else { task = nil; say(tr("Nenhuma foto nova. O app abre JPG, PNG, TIFF, HEIC e PSD.")); return }
             task?.total = files.count
             var bad = 0, noProfile = 0, first = true, k = 0
             while k < files.count, !cancelTask {
@@ -686,14 +686,14 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
                 first = false; k += part.count; task?.done = k
             }
             endGesture(); task = nil
-            var s = "\(num(k - bad)) fotos importadas."
-            if bad > 0 { s += " \(bad) não puderam ser lidas." }
-            if noProfile > 0 { s += " \(noProfile) sem perfil de cor: serão tratadas como sRGB." }
+            var s = tr("\(num(k - bad)) fotos importadas.")
+            if bad > 0 { s += tr(" \(bad) não puderam ser lidas.") }
+            if noProfile > 0 { s += tr(" \(noProfile) sem perfil de cor: serão tratadas como sRGB.") }
             say(s); check(); await findSubjects()
         }
     }
     func pickFiles() {
-        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = true; p.allowsMultipleSelection = true; p.prompt = "Importar"; p.message = "Escolha fotos ou pastas. Os originais ficam onde estão."
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = true; p.allowsMultipleSelection = true; p.prompt = tr("Importar"); p.message = tr("Escolha fotos ou pastas. Os originais ficam onde estão.")
         if p.runModal() == .OK { addFiles(p.urls) }
     }
     func removePhotos(_ ids: Set<UUID>) {
@@ -731,7 +731,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             if gone != lost { lost = gone }
             if !changed.isEmpty {
                 for i in project.photos.indices { if let z = changed[project.photos[i].id] { (project.photos[i].width, project.photos[i].height) = z; project.photos[i].subject = nil; touched_(project.photos[i].path) } }
-                layoutCache = [:]; refreshMaps(); save(); say("\(changed.count) \(changed.count == 1 ? "foto mudou" : "fotos mudaram") de tamanho e \(changed.count == 1 ? "foi atualizada" : "foram atualizadas").")
+                layoutCache = [:]; refreshMaps(); save(); say(tr("\(changed.count) \(changed.count == 1 ? tr("foto mudou") : tr("fotos mudaram")) de tamanho e \(changed.count == 1 ? tr("foi atualizada") : tr("foram atualizadas"))."))
             }
             touched.forEach(touched_)
             if back || !touched.isEmpty || !changed.isEmpty { Disk.shared.tick += 1 }
@@ -749,7 +749,7 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
             var n = 0
             // Com nomes repetidos, vale a foto que está numa pasta de mesmo nome.
             for p in lost { if let c = by[p.url.lastPathComponent.lowercased()], let u = c.first(where: { $0.deletingLastPathComponent().lastPathComponent == p.folder }) ?? c.first, let i = project.photos.firstIndex(where: { $0.id == p.id }) { ImageLoader.shared.forget(u.path); project.photos[i].path = u.path; n += 1 } }
-            refreshMaps(); save(); say(n == lost.count ? "Todas as fotos foram encontradas." : "\(n) de \(lost.count) fotos encontradas."); Disk.shared.tick += 1; checkedAt = .distantPast; check()
+            refreshMaps(); save(); say(n == lost.count ? tr("Todas as fotos foram encontradas.") : tr("\(n) de \(lost.count) fotos encontradas.")); Disk.shared.tick += 1; checkedAt = .distantPast; check()
         }
     }
 
@@ -776,9 +776,9 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
 
     func export(to parent: URL, options: ExportOptions, done: @escaping (URL) -> Void) {
         guard task == nil else { return }
-        let p = project, dir = Exporter.freshFolder(in: parent, name: p.name + (options.proof ? " - prova" : " - impressão"))
+        let p = project, dir = Exporter.freshFolder(in: parent, name: p.name + (options.proof ? tr(" - prova") : tr(" - impressão")))
         let total = options.only?.count ?? p.spreads.count
-        task = TaskState(title: options.proof ? "Gerando prova" : "Exportando", done: 0, total: total); cancelTask = false
+        task = TaskState(title: options.proof ? tr("Gerando prova") : tr("Exportando"), done: 0, total: total); cancelTask = false
         let stop = Flag(); exportFlag = stop
         Task {
             do {
@@ -789,14 +789,14 @@ struct TaskState: Equatable { var title: String; var done: Int; var total: Int }
                     }
                 }.value
                 task = nil; exportFlag = nil; guard !closed else { return }; if !options.proof { project.exported = Date() }; save()
-                say("\(out.count == 1 ? "1 arquivo exportado e conferido" : "\(num(out.count)) arquivos exportados e conferidos")."); done(dir)
+                say("\(out.count == 1 ? tr("1 arquivo exportado e conferido") : tr("\(num(out.count)) arquivos exportados e conferidos"))."); done(dir)
             } catch is CancellationError {
-                task = nil; exportFlag = nil; try? FileManager.default.removeItem(at: dir); say("Exportação cancelada.")
+                task = nil; exportFlag = nil; try? FileManager.default.removeItem(at: dir); say(tr("Exportação cancelada."))
             } catch {
                 // Nada pela metade: a pasta nova é apagada, e o álbum continua como estava.
                 task = nil; exportFlag = nil; try? FileManager.default.removeItem(at: dir)
                 let c = (error as NSError).code
-                problem = c == NSFileWriteOutOfSpaceError || c == Int(ENOSPC) ? "Não há espaço no disco para exportar." : (error as? ExportError)?.errorDescription ?? "Não foi possível exportar para esta pasta. Confira se o disco está conectado e tem espaço."
+                problem = c == NSFileWriteOutOfSpaceError || c == Int(ENOSPC) ? tr("Não há espaço no disco para exportar.") : (error as? ExportError)?.errorDescription ?? tr("Não foi possível exportar para esta pasta. Confira se o disco está conectado e tem espaço.")
             }
         }
     }

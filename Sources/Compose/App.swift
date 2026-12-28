@@ -15,7 +15,9 @@ import ComposeCore
 
     /// Cópia encontrada para um projeto danificado, à espera da resposta da pessoa.
     var rescue: (url: URL, copy: Project)?
-    var splash = true { didSet { if !splash { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.offerTour() } } } }
+    var splash = true { didSet { if !splash { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.offerWelcome() } } } }
+    /// Pergunta da primeira vez: língua e tema.
+    var welcome = false
     var tour: Tour?
     /// Pediu para sair com a exportação no meio; e já confirmou.
     var quitting = false
@@ -25,51 +27,52 @@ import ComposeCore
 
     /// Só sai do álbum atual depois que o novo abriu de verdade.
     func open(_ u: URL) {
-        guard Self.isProject(u) else { problem = "Este arquivo não é um projeto de álbum."; return }
+        guard Self.isProject(u) else { problem = tr("Este arquivo não é um projeto de álbum."); return }
         if let e = editor, e.url.standardizedFileURL == u.standardizedFileURL { hide(); return }
         do {
             var p = try Project.load(u), found = false
             if let q = Backups.unsaved(u, than: p) { p = q; found = true }
             guard leave() else { return }
             withAnimation(Motion.open) { editor = Editor(project: p, url: u); dialog = nil }
-            if found { editor?.saveNow(); editor?.say("Recuperei mudanças que não tinham chegado ao disco.") }
+            if found { editor?.saveNow(); editor?.say(tr("Recuperei mudanças que não tinham chegado ao disco.")) }
             tour = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.offerTour() }
-        } catch ProjectError.newer { problem = "Este projeto foi feito numa versão mais nova do app. Atualize o app para abrir."
+        } catch ProjectError.newer { problem = tr("Este projeto foi feito numa versão mais nova do app. Atualize o app para abrir.")
         } catch {
-            guard FileManager.default.fileExists(atPath: u.path) else { problem = "O projeto não foi encontrado. Confira se o disco está conectado."; return }
-            if let c = Backups.rescue(u) { rescue = (u, c) } else { problem = "Este projeto não pôde ser aberto. O arquivo está danificado e não há cópia dele neste Mac." }
+            guard FileManager.default.fileExists(atPath: u.path) else { problem = tr("O projeto não foi encontrado. Confira se o disco está conectado."); return }
+            if let c = Backups.rescue(u) { rescue = (u, c) } else { problem = tr("Este projeto não pôde ser aberto. O arquivo está danificado e não há cópia dele neste Mac.") }
         }
     }
     /// Abre a cópia. O arquivo danificado fica ao lado, com outro nome.
     func acceptRescue() {
         guard let (u, c) = rescue else { return }
         rescue = nil
-        let old = Exporter.freshFolder(in: u.deletingLastPathComponent(), name: u.deletingPathExtension().lastPathComponent + " (danificado)." + u.pathExtension)
-        do { try FileManager.default.moveItem(at: u, to: old); try c.save(u); open(u); editor?.say("Projeto recuperado.") } catch { problem = "Não foi possível gravar a cópia recuperada. Confira se o disco está conectado e tem espaço." }
+        let old = Exporter.freshFolder(in: u.deletingLastPathComponent(), name: u.deletingPathExtension().lastPathComponent + tr(" (danificado).") + u.pathExtension)
+        do { try FileManager.default.moveItem(at: u, to: old); try c.save(u); open(u); editor?.say(tr("Projeto recuperado.")) } catch { problem = tr("Não foi possível gravar a cópia recuperada. Confira se o disco está conectado e tem espaço.") }
     }
     var rescueText: String {
         guard let c = rescue?.copy else { return "" }
-        return "O arquivo está danificado, mas tenho uma cópia neste Mac de \(c.modified.formatted(.dateTime.day().month(.wide).hour().minute().locale(Locale(identifier: "pt_BR")))), com \(c.spreads.count) lâminas. O arquivo danificado será guardado ao lado."
+        return tr("O arquivo está danificado, mas tenho uma cópia neste Mac de \(c.modified.formatted(.dateTime.day().month(.wide).hour().minute().locale(Language.locale))), com \(c.spreads.count) lâminas. O arquivo danificado será guardado ao lado.")
     }
     /// Sai do projeto atual com tudo gravado.
     @discardableResult func leave() -> Bool {
         guard let e = editor else { return true }
         Palette.shared.close()
-        if e.exporting { e.say("Espere a exportação terminar, ou cancele no topo."); return false }
+        if e.exporting { e.say(tr("Espere a exportação terminar, ou cancele no topo.")); return false }
         e.shut()
-        if e.unsaved { problem = "O disco do projeto não está respondendo. Suas mudanças ficaram guardadas neste Mac e voltam quando você abrir o projeto de novo." }
+        if e.unsaved { problem = tr("O disco do projeto não está respondendo. Suas mudanças ficaram guardadas neste Mac e voltam quando você abrir o projeto de novo.") }
         return true
     }
     func pickProject() {
-        let p = NSOpenPanel(); p.allowedContentTypes = Self.kinds.compactMap { UTType(filenameExtension: $0) }; p.prompt = "Abrir"
+        let p = NSOpenPanel(); p.allowedContentTypes = Self.kinds.compactMap { UTType(filenameExtension: $0) }; p.prompt = tr("Abrir")
         if p.runModal() == .OK, let u = p.url { open(u) }
     }
     func close() { guard leave() else { return }; withAnimation(Motion.open) { editor = nil; dialog = nil } }
     func show(_ d: DialogKind) {
+        guard !welcome else { return }
         // Janelas que dependem de um álbum aberto não aparecem vazias.
         switch d {
-        case .montagem: guard let e = editor else { return }; if e.shots.isEmpty { e.say("Importe as fotos primeiro."); return }
-        case .exportar: guard let e = editor, !e.spreads.isEmpty else { return }; if e.task != nil { e.say("Espere a tarefa atual terminar."); return }
+        case .montagem: guard let e = editor else { return }; if e.shots.isEmpty { e.say(tr("Importe as fotos primeiro.")); return }
+        case .exportar: guard let e = editor, !e.spreads.isEmpty else { return }; if e.task != nil { e.say(tr("Espere a tarefa atual terminar.")); return }
         case .versoes: guard editor != nil else { return }
         case .limpar: guard editor?.spreads.isEmpty == false else { return }
         default: break
@@ -79,7 +82,7 @@ import ComposeCore
     }
     func hide() { Pops.shared.close(); if dialog == .novo { Palette.shared.close() }; let b = back; back = nil; withAnimation(Motion.close) { dialog = b } }
     /// O álbum que recebe os comandos do menu. Com uma janela aberta por cima, nenhum.
-    var live: Editor? { dialog == nil && !splash && notice == nil && tour == nil ? editor : nil }
+    var live: Editor? { dialog == nil && !splash && notice == nil && tour == nil && !welcome ? editor : nil }
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
@@ -92,6 +95,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     func applicationDidFinishLaunching(_ n: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        MainActor.assumeIsolated { Updates.shared.watch() }
         DispatchQueue.main.async {
             // Lembra o tamanho da janela; na primeira vez, ocupa a tela.
             guard let w = NSApp.windows.first(where: { $0.styleMask.contains(.resizable) }) else { return }
@@ -114,7 +118,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { e in DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { if DragState.shared.on, NSEvent.pressedMouseButtons & 1 == 0 { DragState.shared.cancel() } } }; return e } as Any)
         let ws = NSWorkspace.shared.notificationCenter
         for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] { ws.addObserver(forName: n, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Disk.shared.tick += 1; AppModel.shared.editor?.check() } } }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { AppModel.shared.editor?.check() } }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { AppModel.shared.editor?.check(); Updates.shared.look(every: 900) } }
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in MainActor.assumeIsolated { Keys.wheel(e) ? nil : e } } as Any)
     }
     func application(_ a: NSApplication, open urls: [URL]) { if let u = urls.first { MainActor.assumeIsolated { AppModel.shared.open(u) } } }
@@ -142,6 +146,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             if ev.keyCode == 53 || n.action == nil && [36, 76].contains(ev.keyCode) { n.close(); return true }
             return !ev.modifierFlags.contains(.command)
         }
+        if m.welcome { if [36, 76, 53].contains(ev.keyCode) { m.endWelcome() }; return !ev.modifierFlags.contains(.command) }
         if m.tour != nil, !ev.modifierFlags.contains(.command) {
             switch ev.keyCode { case 53: m.endTour(skip: true); case 36, 49, 76, 124: m.moveTour(1); case 123: m.moveTour(-1); default: break }
             return true
@@ -210,7 +215,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     private static var sum: CGFloat = 0, rolled = Date.distantPast
     static func wheel(_ ev: NSEvent) -> Bool {
         let m = AppModel.shared; Tips.shared.hide()
-        if m.tour != nil || m.notice != nil { return true }
+        if m.tour != nil || m.notice != nil || m.welcome { return true }
         // Rolar dentro do menu rola a lista dele; fora, fecha.
         if Pops.shared.pop != nil, let v = ev.window?.contentView { if Pops.shared.frame.contains(CGPoint(x: ev.locationInWindow.x, y: v.bounds.height - ev.locationInWindow.y)) { return false }; Pops.shared.close() }
         guard m.dialog == nil, !m.splash, let e = m.editor, e.quickLook == nil, ev.window === Delegate.window, let v = ev.window?.contentView, ev.window?.isMainWindow == true || ev.window?.isKeyWindow == true else { return false }
@@ -241,54 +246,55 @@ final class Delegate: NSObject, NSApplicationDelegate {
 @main struct LaminaApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     @State private var m = AppModel.shared
+    init() { Tongue.load() }
     var body: some Scene {
         Window("Auri Compose", id: "main") {
             Root().frame(minWidth: 1120, minHeight: 700)
         }
         .windowStyle(.hiddenTitleBar).defaultSize(width: 1500, height: 940)
         .commands {
-            CommandGroup(replacing: .appInfo) { Button("Sobre o Auri Compose") { m.show(.preferencias(.sobre)) } }
-            CommandGroup(replacing: .appSettings) { Button("Preferências…") { m.show(.preferencias(.geral)) }.keyboardShortcut(",") }
+            CommandGroup(replacing: .appInfo) { Button(tr("Sobre o Auri Compose")) { m.show(.preferencias(.sobre)) } }
+            CommandGroup(replacing: .appSettings) { Button(tr("Preferências…")) { m.show(.preferencias(.geral)) }.keyboardShortcut(",") }
             CommandGroup(replacing: .newItem) {
-                Button("Novo projeto…") { m.show(.novo) }.keyboardShortcut("n")
-                Button("Abrir…") { m.pickProject() }.keyboardShortcut("o")
+                Button(tr("Novo projeto…")) { m.show(.novo) }.keyboardShortcut("n")
+                Button(tr("Abrir…")) { m.pickProject() }.keyboardShortcut("o")
                 Divider()
-                Button("Importar fotos…") { m.editor?.pickFiles() }.keyboardShortcut("i").disabled(m.editor == nil)
-                Button("Exportar…") { m.show(.exportar) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(m.editor?.spreads.isEmpty ?? true)
+                Button(tr("Importar fotos…")) { m.editor?.pickFiles() }.keyboardShortcut("i").disabled(m.editor == nil)
+                Button(tr("Exportar…")) { m.show(.exportar) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(m.editor?.spreads.isEmpty ?? true)
                 Divider()
-                Button("Versões anteriores…") { m.show(.versoes) }.disabled(m.editor == nil)
-                Button("Voltar aos projetos") { m.close() }.keyboardShortcut("w").disabled(m.editor == nil)
+                Button(tr("Versões anteriores…")) { m.show(.versoes) }.disabled(m.editor == nil)
+                Button(tr("Voltar aos projetos")) { m.close() }.keyboardShortcut("w").disabled(m.editor == nil)
             }
-            CommandGroup(replacing: .saveItem) { Button("Salvar agora") { m.editor?.saveNow(); m.editor?.say("Projeto salvo.") }.keyboardShortcut("s").disabled(m.editor == nil) }
+            CommandGroup(replacing: .saveItem) { Button(tr("Salvar agora")) { m.editor?.saveNow(); m.editor?.say(tr("Projeto salvo.")) }.keyboardShortcut("s").disabled(m.editor == nil) }
             CommandGroup(replacing: .undoRedo) {
-                Button("Desfazer") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.undo() } else { m.live?.undo() } }.keyboardShortcut("z")
-                Button("Refazer") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.redo() } else { m.live?.redo() } }.keyboardShortcut("z", modifiers: [.command, .shift])
+                Button(tr("Desfazer")) { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.undo() } else { m.live?.undo() } }.keyboardShortcut("z")
+                Button(tr("Refazer")) { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.undoManager?.redo() } else { m.live?.redo() } }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .textEditing) {
-                Button("Selecionar todas as fotos") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.selectAll(nil) } else if let e = m.live { e.picked = Set(e.filtered.map(\.id)) } }.keyboardShortcut("a")
-                Button("Copiar nomes das fotos usadas") {
+                Button(tr("Selecionar todas as fotos")) { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.selectAll(nil) } else if let e = m.live { e.picked = Set(e.filtered.map(\.id)) } }.keyboardShortcut("a")
+                Button(tr("Copiar nomes das fotos usadas")) {
                     guard let e = m.editor else { return }
-                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.shots.filter { e.useCount[$0.id] != nil }.map(\.name).joined(separator: ", "), forType: .string); e.say("Nomes copiados. Cole na busca do Lightroom.")
+                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.shots.filter { e.useCount[$0.id] != nil }.map(\.name).joined(separator: ", "), forType: .string); e.say(tr("Nomes copiados. Cole na busca do Lightroom."))
                 }.disabled(m.editor == nil)
             }
-            CommandMenu("Lâmina") {
-                Button("Biblioteca de layouts") { m.live.map { $0.libraryOpen ? $0.closeLibrary() : $0.openLibrary() } }.keyboardShortcut("l")
-                Button("Duplicar") { m.live.map { $0.duplicate($0.active) } }.keyboardShortcut("d")
-                Button("Lâmina em branco depois desta") { m.live.map { $0.blankSpread(at: $0.active + 1) } }
+            CommandMenu(tr("Lâmina")) {
+                Button(tr("Biblioteca de layouts")) { m.live.map { $0.libraryOpen ? $0.closeLibrary() : $0.openLibrary() } }.keyboardShortcut("l")
+                Button(tr("Duplicar")) { m.live.map { $0.duplicate($0.active) } }.keyboardShortcut("d")
+                Button(tr("Lâmina em branco depois desta")) { m.live.map { $0.blankSpread(at: $0.active + 1) } }
                 Divider()
-                Button("Montagem automática…") { m.show(.montagem) }.keyboardShortcut("r").disabled(m.editor == nil)
+                Button(tr("Montagem automática…")) { m.show(.montagem) }.keyboardShortcut("r").disabled(m.editor == nil)
                 Divider()
-                Button("Limpar lâmina") { m.live?.clearSpread() }.disabled(m.editor == nil)
-                Button("Limpar o álbum inteiro…") { m.show(.limpar) }.disabled(m.editor?.spreads.isEmpty ?? true)
+                Button(tr("Limpar lâmina")) { m.live?.clearSpread() }.disabled(m.editor == nil)
+                Button(tr("Limpar o álbum inteiro…")) { m.show(.limpar) }.disabled(m.editor?.spreads.isEmpty ?? true)
                 Divider()
-                Button("Apagar lâmina") { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.deleteToBeginningOfLine(nil) } else if let e = m.live, e.mode != .ver { e.removeSpread(e.active) } }.keyboardShortcut(.delete)
+                Button(tr("Apagar lâmina")) { if let t = NSApp.keyWindow?.firstResponder as? NSText { t.deleteToBeginningOfLine(nil) } else if let e = m.live, e.mode != .ver { e.removeSpread(e.active) } }.keyboardShortcut(.delete)
             }
-            CommandGroup(replacing: .help) { Button("Guia do Auri Compose") { m.startTour() }.disabled(m.splash || m.notice != nil) }
+            CommandGroup(replacing: .help) { Button(tr("Guia do Auri Compose")) { m.startTour() }.disabled(m.splash || m.notice != nil || m.welcome) }
             CommandGroup(before: .toolbar) {
-                Picker("Tema", selection: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) { ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Button("Mostrar ou esconder fotos  (\(Shortcuts.shared.show(.fotos)))") { m.editor?.toggleBrowser() }.keyboardShortcut("1", modifiers: [.command, .option])
-                Button("Mostrar ou esconder timeline  (\(Shortcuts.shared.show(.timeline)))") { m.editor?.toggleTimeline() }.keyboardShortcut("3", modifiers: [.command, .option])
-                Button("Mostrar ou esconder painel  (\(Shortcuts.shared.show(.painel)))") { m.editor?.toggleInspector() }.keyboardShortcut("2", modifiers: [.command, .option])
+                Picker(tr("Tema"), selection: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) { ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) } }
+                Button(tr("Mostrar ou esconder fotos  (\(Shortcuts.shared.show(.fotos)))")) { m.editor?.toggleBrowser() }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button(tr("Mostrar ou esconder timeline  (\(Shortcuts.shared.show(.timeline)))")) { m.editor?.toggleTimeline() }.keyboardShortcut("3", modifiers: [.command, .option])
+                Button(tr("Mostrar ou esconder painel  (\(Shortcuts.shared.show(.painel)))")) { m.editor?.toggleInspector() }.keyboardShortcut("2", modifiers: [.command, .option])
             }
         }
     }
@@ -315,6 +321,7 @@ struct Root: View {
                     }
                 }.transition(.dialog)
             }
+            ZStack { if m.welcome { Mira.veil.transition(.opacity); WelcomeView().transition(.dialog) } }.zIndex(7)
             ZStack { if let n = m.notice { Mira.veil.onTapGesture(perform: n.close).transition(.opacity); NoticeView(n: n).id(n.id).transition(.dialog) } }.animation(Motion.open, value: m.notice?.id).zIndex(8)
             PopLayer().zIndex(9)
             TipLayer().zIndex(11)

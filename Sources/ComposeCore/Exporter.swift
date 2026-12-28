@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 public struct ExportOptions: Sendable {
     public enum Format: String, CaseIterable, Sendable { case jpg, pdf, pdfx, psd
-        public var title: String { switch self { case .jpg: "JPG"; case .pdf: "PDF"; case .pdfx: "PDF/X-3"; case .psd: "PSD (uma camada)" } }
+        public var title: String { switch self { case .jpg: "JPG"; case .pdf: "PDF"; case .pdfx: "PDF/X-3"; case .psd: tr("PSD (uma camada)") } }
         var isPDF: Bool { self == .pdf || self == .pdfx }
     }
     public enum Profile: String, CaseIterable, Sendable { case sRGB, adobeRGB }
@@ -51,9 +51,9 @@ public enum Exporter {
     /// Exporta para a pasta e devolve os arquivos criados, já conferidos.
     public static func run(_ p: Project, to dir: URL, options o: ExportOptions, progress: @Sendable (Int, Int) -> Bool) throws -> [URL] {
         let lost = missing(p)
-        guard lost.isEmpty else { throw ExportError("\(lost.count) fotos não foram encontradas, como \(lost[0].name). Confira se o HD está conectado.") }
+        guard lost.isEmpty else { throw ExportError(tr("\(lost.count) fotos não foram encontradas, como \(lost[0].name). Confira se o HD está conectado.")) }
         let list = (o.only ?? Array(p.spreads.indices)).filter { p.spreads.indices.contains($0) }
-        guard !list.isEmpty else { throw ExportError("Não há lâminas para exportar.") }
+        guard !list.isEmpty else { throw ExportError(tr("Não há lâminas para exportar.")) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let width = o.proof ? 2400 : p.spec.pixelWidth
@@ -62,12 +62,12 @@ public enum Exporter {
         var out: [URL] = []
         var pdf: CGContext?
         let base = p.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let pdfURL = free(dir.appendingPathComponent(base + (o.proof ? " prova" : "") + ".pdf"))
+        let pdfURL = free(dir.appendingPathComponent(base + (o.proof ? tr(" prova") : "") + ".pdf"))
         let pt = CGSize(width: p.spec.widthCM / 2.54 * 72, height: p.spec.heightCM / 2.54 * 72)
         if o.format.isPDF {
             var box = CGRect(origin: .zero, size: CGSize(width: o.singlePages ? pt.width / 2 : pt.width, height: pt.height))
             pdf = CGContext(pdfURL as CFURL, mediaBox: &box, pdfInfo(p.name, x: o.format == .pdfx))
-            guard pdf != nil else { throw ExportError("Não foi possível criar o PDF nesta pasta.") }
+            guard pdf != nil else { throw ExportError(tr("Não foi possível criar o PDF nesta pasta.")) }
         }
         for (k, i) in list.enumerated() {
             guard progress(k, list.count) else {
@@ -84,7 +84,7 @@ public enum Exporter {
                     let data = try jpeg(im, quality: o.proof ? 0.82 : o.quality, dpi: dpi)
                     if let pdf {
                         // O JPG entra inteiro no PDF, sem compactar de novo.
-                        guard let src = CGDataProvider(data: data as CFData), let ready = CGImage(jpegDataProviderSource: src, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw ExportError("Falha ao montar o PDF.") }
+                        guard let src = CGDataProvider(data: data as CFData), let ready = CGImage(jpegDataProviderSource: src, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw ExportError(tr("Falha ao montar o PDF.")) }
                         let b = CGRect(x: 0, y: 0, width: o.singlePages ? pt.width / 2 : pt.width, height: pt.height)
                         pdf.beginPDFPage(o.format == .pdfx ? pageBoxes(b, trim: p.spec.trimCM / 2.54 * 72) : nil); pdf.draw(ready, in: b); pdf.endPDFPage()
                     } else {
@@ -93,7 +93,7 @@ public enum Exporter {
                         try (o.format == .psd && !o.proof ? psd(im, dpi: dpi) : data).write(to: u, options: .atomic)
                         guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let q = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
                               q[kCGImagePropertyPixelWidth] as? Int == im.width, q[kCGImagePropertyPixelHeight] as? Int == im.height
-                        else { throw ExportError("O arquivo \(u.lastPathComponent) não passou na conferência.") }
+                        else { throw ExportError(tr("O arquivo \(u.lastPathComponent) não passou na conferência.")) }
                         out.append(u)
                     }
                 }
@@ -102,7 +102,7 @@ public enum Exporter {
         if let pdf {
             pdf.closePDF()
             if o.format == .pdfx { try PDFX.mark(pdfURL) }
-            guard let d = CGPDFDocument(pdfURL as CFURL), d.numberOfPages == list.count * (o.singlePages ? 2 : 1) else { throw ExportError("O PDF não passou na conferência.") }
+            guard let d = CGPDFDocument(pdfURL as CFURL), d.numberOfPages == list.count * (o.singlePages ? 2 : 1) else { throw ExportError(tr("O PDF não passou na conferência.")) }
             out = [pdfURL]
         }
         _ = progress(list.count, list.count)
@@ -124,9 +124,9 @@ public enum Exporter {
 
     static func psd(_ i: CGImage, dpi: CGFloat) throws -> Data {
         let d = NSMutableData()
-        guard let w = CGImageDestinationCreateWithData(d, "com.adobe.photoshop-image" as CFString, 1, nil) else { throw ExportError("Este Mac não grava PSD.") }
+        guard let w = CGImageDestinationCreateWithData(d, "com.adobe.photoshop-image" as CFString, 1, nil) else { throw ExportError(tr("Este Mac não grava PSD.")) }
         CGImageDestinationAddImage(w, i, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-        guard CGImageDestinationFinalize(w) else { throw ExportError("Falha ao gravar o PSD.") }
+        guard CGImageDestinationFinalize(w) else { throw ExportError(tr("Falha ao gravar o PSD.")) }
         return d as Data
     }
 
@@ -143,9 +143,9 @@ public enum Exporter {
 
     static func jpeg(_ i: CGImage, quality: CGFloat, dpi: CGFloat) throws -> Data {
         let d = NSMutableData()
-        guard let w = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { throw ExportError("Falha ao criar o JPG.") }
+        guard let w = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { throw ExportError(tr("Falha ao criar o JPG.")) }
         CGImageDestinationAddImage(w, i, [kCGImageDestinationLossyCompressionQuality: quality, kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-        guard CGImageDestinationFinalize(w) else { throw ExportError("Falha ao gravar o JPG.") }
+        guard CGImageDestinationFinalize(w) else { throw ExportError(tr("Falha ao gravar o JPG.")) }
         return d as Data
     }
 
@@ -155,7 +155,7 @@ public enum Exporter {
 
     /// Desenha uma lâmina inteira.
     public static func render(_ p: Project, _ index: Int, width: Int, height: Int, options o: ExportOptions) throws -> CGImage {
-        guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: o.space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ExportError("Memória insuficiente para a lâmina \(index + 1).") }
+        guard let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: o.space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ExportError(tr("Memória insuficiente para a lâmina \(index + 1).")) }
         c.interpolationQuality = .high
         // Só muda a cor que o perfil de saída não alcança; todas as outras ficam exatas.
         c.setRenderingIntent(.relativeColorimetric)
@@ -168,8 +168,8 @@ public enum Exporter {
         func draw(_ ph: Photo, _ f: CGRect, _ crop: Crop, _ alpha: CGFloat, _ tone: Tone? = nil, _ radius: CGFloat = 0) throws {
             var fit = PhotoFit(frame: f.size, aspect: ph.aspect, crop: crop, subject: ph.subject)
             let need = Int(max(fit.size.width, fit.size.height).rounded(.up))
-            guard var im = Reader.image(ph.url, maxPixels: max(16, min(need, max(ph.width, ph.height)))) else { throw ExportError("Não foi possível abrir a foto \(ph.name).") }
-            guard Reader.complete(ph.url) else { throw ExportError("A foto \(ph.name) está danificada: o arquivo está incompleto. Exporte essa foto de novo no Lightroom.") }
+            guard var im = Reader.image(ph.url, maxPixels: max(16, min(need, max(ph.width, ph.height)))) else { throw ExportError(tr("Não foi possível abrir a foto \(ph.name).")) }
+            guard Reader.complete(ph.url) else { throw ExportError(tr("A foto \(ph.name) está danificada: o arquivo está incompleto. Exporte essa foto de novo no Lightroom.")) }
             // Se a foto foi trocada por outra com corte diferente, vale a proporção de agora.
             let real = CGFloat(im.width) / CGFloat(max(im.height, 1))
             if abs(real / ph.aspect - 1) > 0.01 { fit = PhotoFit(frame: f.size, aspect: real, crop: crop, subject: ph.subject) }
@@ -205,13 +205,13 @@ public enum Exporter {
         }
         for t in s.texts { text(t, spec: p.spec, scale: u, c) }
         if o.proof {
-            tag("Lâmina \(index + 1)", at: CGPoint(x: CGFloat(width) / 2 - 60, y: u - 44), c)
+            tag(tr("Lâmina \(index + 1)"), at: CGPoint(x: CGFloat(width) / 2 - 60, y: u - 44), c)
             if !o.watermark.isEmpty {
                 let a = NSAttributedString(string: o.watermark, attributes: [.font: NSFont.systemFont(ofSize: u * 0.07, weight: .semibold), .foregroundColor: NSColor(white: 1, alpha: 0.32), .strokeColor: NSColor(white: 0, alpha: 0.18), .strokeWidth: -1])
                 let z = a.size(); put(a, CGRect(x: (CGFloat(width) - z.width) / 2, y: (u - z.height) / 2, width: z.width + 4, height: z.height + 4), c)
             }
         }
-        guard let r = c.makeImage() else { throw ExportError("Falha ao desenhar a lâmina \(index + 1).") }
+        guard let r = c.makeImage() else { throw ExportError(tr("Falha ao desenhar a lâmina \(index + 1).")) }
         return r
     }
 
@@ -252,11 +252,11 @@ enum PDFX {
         }
         let tail = try text(end > 65536 ? end - 65536 : 0, 65536)
         guard let size = last("/Size\\s+(\\d+)", tail)?[1], let root = last("/Root\\s+(\\d+ \\d+ R)", tail)?[1], let info = last("/Info\\s+(\\d+) \\d+ R", tail)?[1], let n = UInt64(info),
-              let at = last("startxref\\s+(\\d+)", tail)?[1], let x0 = UInt64(at) else { throw ExportError("Falha ao marcar o PDF como X-3.") }
+              let at = last("startxref\\s+(\\d+)", tail)?[1], let x0 = UInt64(at) else { throw ExportError(tr("Falha ao marcar o PDF como X-3.")) }
         // O índice tem uma linha de 20 letras por objeto, começando no zero.
         let head = try text(x0, 64)
         guard let m = last("^xref\\s+0 \\d+\\s*?\\n", head)?[0], let pos = UInt64(try text(x0 + UInt64(m.utf8.count) + n * 20, 10)),
-              let old = last("^\\s*\(info) 0 obj\\s*<<(.*?)>>\\s*endobj", try text(pos, 16384))?[1] else { throw ExportError("Falha ao marcar o PDF como X-3.") }
+              let old = last("^\\s*\(info) 0 obj\\s*<<(.*?)>>\\s*endobj", try text(pos, 16384))?[1] else { throw ExportError(tr("Falha ao marcar o PDF como X-3.")) }
         let id = last("/ID\\s*(\\[.*?\\])", tail)?[1] ?? ""
         var d = Data("\n".utf8); let p = end + 1
         d.append(Data("\(info) 0 obj\n<<".utf8)); d.append(old.data(using: .isoLatin1)!); d.append(Data(" /GTS_PDFXVersion (PDF/X-3:2002) /Trapped /False >>\nendobj\n".utf8))

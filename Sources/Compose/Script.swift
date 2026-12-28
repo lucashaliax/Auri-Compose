@@ -48,6 +48,20 @@ import ComposeCore
             print("quadros \(e.active) laminas, voltas \(w.count), esperas \(w.sorted().suffix(12)), mediana \(w.sorted()[w.count / 2])"); check("seta segurada: \(e.active) lâminas em 6 s, maior espera \(w.max()!) ms", e.active >= 30 && w.max()! < 70); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
         }
         if what == "peso" { await weight(base); return }
+        if what == "promo" { await Promo.run(base); return }
+        if what == "ingles" { // passa por todas as janelas em inglês
+            check("em inglês", Language.english && num(2300) == "2,300" && tr("Montar \(2) \(tr("lâminas"))") == "Build 2 spreads")
+            m.show(.novo); await wait(0.4); snap("80-novo"); m.hide(); await wait(0.3)
+            let u = base.appendingPathComponent("E.lamina"); var p = Project(name: "Ana & Leo", spec: .standard); p.photos = Reader.collect([URL(fileURLWithPath: ProcessInfo.processInfo.environment["COMPOSE_FOTOS"]!)]).compactMap(Reader.photo); try! p.save(u); m.open(u); await wait(0.6); let e = m.editor!, f = e.filtered.map(\.id)
+            for k in 0..<4 { e.newSpread(at: k, photos: Array(f[(k * 5)..<(k * 5 + 4)])) }; e.go(1); await wait(0.5); snap("81-album"); e.selection = [e.spreads[1].items[0].id]; await wait(0.4); snap("82-foto")
+            for (k, t) in PrefTab.all.map(\.0).enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("83-pref\(k)"); m.hide(); await wait(0.2) }
+            m.show(.exportar); await wait(0.4); snap("84-exportar"); m.hide(); await wait(0.2); m.show(.versoes); await wait(0.5); snap("84-versoes"); m.hide(); await wait(0.2); m.show(.limpar); await wait(0.4); snap("84-limpar"); m.hide(); await wait(0.2)
+            m.show(.montagem); await wait(3); snap("85-montagem"); m.hide(); await wait(0.2)
+            Pops.shared.filters(e, under: CGRect(x: 560, y: 720, width: 126, height: 30)); await wait(0.4); snap("86-filtros"); Pops.shared.close(); await wait(0.2)
+            e.tab = .frases; e.placePhrase(.votos); await wait(0.5); snap("87-frases"); e.selection = []; e.openLibrary(); await wait(0.4); snap("88-biblioteca"); e.closeLibrary(); e.enter(.editar); await wait(0.4); e.addText(); await wait(0.4); snap("89-edicao"); e.enter(.montar)
+            e.tab = .fotos; m.startTour(); await wait(0.4); snap("89-guia"); m.endTour(skip: true); await wait(0.2); m.close(); await wait(0.5); snap("89-inicio")
+            log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
+        }
         if what == "cheia" { // tela cheia de verdade: entra, confere, sai
             let u = base.appendingPathComponent("C.lamina"); try! Project(name: "Ana & Leo", spec: .standard).save(u); m.open(u); await wait(0.6); let e = m.editor!, w = WindowState.shared; Delegate.window = win; win.makeKeyAndOrderFront(nil)
             func lamp() -> CGFloat { win.standardWindowButton(.closeButton).map { win.frame.height - $0.convert($0.bounds, to: nil).midY } ?? 0 }
@@ -57,9 +71,11 @@ import ComposeCore
             log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
         }
         if what == "atualiza" { // baixa a versão publicada e troca este app de teste por ela
-            let u = Updates.shared; u.check(); for _ in 0..<250 { await wait(0.1); if !u.working { break } }; log("ok    " + u.text)
+            let u = Updates.shared; UserDefaults.standard.removeObject(forKey: "avisada"); Updates.trying = true; u.look(every: 0)
+            for _ in 0..<250 { await wait(0.1); if case .found = u.state { break } }
             guard case .found(let v) = u.state else { log("FALHA não achou versão nova"); exit(1) }
-            u.install(v); for _ in 0..<600 { await wait(0.1); if !u.working { break } }; check("instalou a \(v): \(u.text)", u.state == .latest); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
+            check("achou a \(v) sozinho e avisou", m.notice?.id == "versao" + v); snap("90-aviso"); m.notice?.run(); check("o aviso fecha e começa a baixar", m.notice == nil && u.working)
+            for _ in 0..<600 { await wait(0.1); if !u.working { break } }; check("instalou a \(v): \(u.text)", u.state == .latest); log(bad == 0 ? "TUDO CERTO" : "FALHAS"); exit(Int32(bad))
         }
         snap("01-inicio"); m.startTour(); await wait(0.4); for k in 0..<3 { check("guia do início, passo \(k + 1)", m.tour?.step == k && m.tour?.part == .inicio); snap("01-guia\(k)"); await key(36) }; check("guia do início termina", m.tour == nil); m.show(.novo); await wait(0.5); snap("02-novo"); m.hide(); await wait(0.3)
         for (k, t) in PrefTab.all.map(\.0).enumerated() { m.show(.preferencias(t)); await wait(0.35); snap("02-pref\(k)"); m.hide(); await wait(0.2) }
@@ -137,7 +153,7 @@ import ComposeCore
         for _ in 0..<5 { e.go(e.active + 1); await wait(0.11) }; snap("21-varias"); e.go(e.active - 1); await wait(0.1); e.go(e.active + 1); await wait(1.2); snap("21-fim"); check("várias viradas seguidas terminam na lâmina certa", e.active == 7)
         e.go(999); check("a última lâmina é o fim", e.active == e.spreads.count - 1); e.undo(); await wait(0.3); e.redo(); await wait(0.3); e.enter(.montar); await wait(0.3)
         m.show(.exportar); await wait(0.4); snap("22-exportar"); m.hide(); await wait(0.2)
-        for th in Theme.allCases { ThemeStore.shared.theme = th; await wait(0.4); snap("23-tema-\(th.rawValue)") }; ThemeStore.shared.theme = .preto
+        for th in Theme.allCases { ThemeStore.shared.theme = th; await wait(0.4); snap("23-tema-\(th.rawValue)") }; ThemeStore.shared.theme = .grafite
         var o = ExportOptions(); var dir: URL?; o.only = [0, 4]; e.export(to: base.appendingPathComponent("saida"), options: o) { dir = $0 }
         NSApp.terminate(nil); check("sair no meio da exportação pergunta antes", m.notice?.id == "sair"); await key(36); check("Return não confirma a saída", m.quitting); m.notice?.close()
         for _ in 0..<200 { await wait(0.1); if e.task == nil { break } }; await wait(0.2)
@@ -148,7 +164,7 @@ import ComposeCore
         e.picked = Set(f.prefix(37)); await wait(0.1); e.say("Um aviso bem comprido para ver se o mostrador estica quando o texto não cabe direito nele, o que não pode acontecer."); await wait(0.3); snap("25-aviso"); e.picked = []; e.starFilter = [3, 4]; await wait(0.2); e.starFilter = []; e.useFilter = .livres; await wait(0.2); e.useFilter = .todas
         for (k, v) in Ruler.sizes.sorted(by: { $0.key < $1.key }) { check("tamanho fixo: \(k) \(v.sorted().joined(separator: " e "))", v.count == 1) }
         let w = ["Montar", "Ver"].compactMap { Ruler.sizes["aba " + $0]?.first }; check("Montar e Ver iguais", Set(w).count == 1 && w.count == 2)
-        e.saveNow(); let back = try! Project.load(u); check("salvou e reabriu igual", back.spreads == e.spreads); m.close(); await wait(0.6); snap("24-inicio-com-album")
+        e.saveNow(); let back = try! Project.load(u); check("salvou e reabriu igual", back.spreads == e.spreads); m.close(); await wait(0.6); snap("24-inicio-com-album"); UserDefaults.standard.removeObject(forKey: "avisada"); Updates.shared.found("9.9"); await wait(0.4); check("versão nova avisa na tela inicial", m.notice?.id == "versao9.9"); snap("26-versao-nova"); await key(53); check("Depois fecha o aviso", m.notice == nil); Updates.shared.found("9.9"); check("avisa uma vez por versão", m.notice == nil)
         log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
     }
 
@@ -319,6 +335,11 @@ import ComposeCore
         // Ícones: todos desenham alguma coisa.
         check("todos os ícones têm desenho", Glyph.allCases.allSatisfy { let d = Glyph.paths[$0]!; return !d.line.isEmpty || !d.fill.isEmpty })
         if let i = ImageRenderer(content: VStack { ForEach(0..<6, id: \.self) { r in HStack(spacing: 24) { ForEach(Array(Glyph.allCases.dropFirst(r * 9).prefix(9)), id: \.self) { Ico($0, 40).frame(width: 56, height: 56) } } } }.padding(20).foregroundStyle(Mira.t1).background(Mira.bg)).cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("66-icones.png")) }
+        // Pergunta da primeira vez: língua e tema, antes do guia.
+        for (n, l, t) in [("pt", AppLanguage.portugues, Theme.sistema), ("en", .english, .claro)] { Language.shared.current = l; ThemeStore.shared.theme = t; m.welcome = true; await wait(0.5); snap("67-boasvindas-\(n)"); check("pergunta trava o álbum (\(n))", m.live == nil); await key(36); check("Return continua (\(n))", !m.welcome) }
+        Tongue.set(.portugues); ThemeStore.shared.theme = .grafite
+        // Versão nova: botão no topo dentro do álbum, sem interromper; aviso só na tela inicial.
+        Updates.shared.found("9.9"); await wait(0.4); check("no álbum, só o botão", m.notice == nil); snap("68-atualizar")
         // Atalhos R, T, I; limpar; versões; aviso de salvo.
         e.selection = []; for (k, s, f) in [(15, "r", { e.showBrowser }), (17, "t", { e.showTimeline }), (34, "i", { e.showInspector })] as [(UInt16, String, () -> Bool)] { await key(k, s); let off = !f(); snap("54-sem-\(s)"); await key(k, s); check("tecla \(s.uppercased()) esconde e mostra", off && f()) }
         e.go(2); await wait(0.3); let had = e.spreads[2]; e.saveNow(); check("aviso de salvo", !e.saving && e.savedAt != nil); e.clearSpread(); check("aviso muda para salvando", e.saving); await wait(1.4); check("e volta para salvo", !e.saving && !e.unsaved)
@@ -349,7 +370,7 @@ import ComposeCore
         m.show(.exportar); await wait(0.5); snap("60-exportar"); m.hide(); await wait(0.3); m.show(.montagem); await wait(1.5); snap("60-montagem"); m.hide(); await wait(0.3); for (k, t) in PrefTab.all.map(\.0).enumerated() { m.show(.preferencias(t)); await wait(0.5); snap("60-pref\(k)"); m.hide(); await wait(0.3) }
         e.tab = .fotos; e.go(2); await wait(0.3); if let i = e.spreads[2].items.first(where: { !isPhrase($0) }) { e.selection = [i.id] }; await wait(0.5); snap("60-foto"); e.selection = []
         pop.pick([PopItem("20 × 20 cm") {}, PopItem("25 × 25 cm") {}, PopItem("30 × 30 cm", on: true) {}], under: CGRect(x: 1408, y: 599, width: 136, height: 28), owner: "x"); await wait(0.4); snap("60-check"); pop.close(); await wait(0.2)
-        for th in [Theme.grafite, .claro] { ThemeStore.shared.theme = th; e.tab = .fotos; pop.filters(e, under: CGRect(x: 560, y: bar.y - 14, width: 126, height: 28)); await wait(0.5); snap("51-\(th.rawValue)") }; pop.close(); ThemeStore.shared.theme = .preto
+        for th in [Theme.grafite, .claro] { ThemeStore.shared.theme = th; e.tab = .fotos; pop.filters(e, under: CGRect(x: 560, y: bar.y - 14, width: 126, height: 28)); await wait(0.5); snap("51-\(th.rawValue)") }; pop.close(); ThemeStore.shared.theme = .grafite
         log(bad == 0 ? "TUDO CERTO" : "\(bad) FALHAS"); exit(bad == 0 ? 0 : 1)
     }
 

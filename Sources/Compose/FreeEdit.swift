@@ -15,16 +15,16 @@ struct FreeEdit: View {
                         Paper(e: e, s: s, height: h).id(s.id).allowsHitTesting(false)
                         if e.spec.safeCM > 0 { let m = e.spec.units(cm: e.spec.safeCM) * h; Rectangle().strokeBorder(Color(hex: 0x5F9F5C).opacity(0.7), lineWidth: 1).frame(width: w - 2 * m, height: h - 2 * m).offset(x: m, y: m).allowsHitTesting(false) }
                         Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation(Motion.hover) { e.selection = []; e.textSelection = nil } }
-                        ForEach(s.items) { it in Handle(e: e, id: it.id, rect: it.rect, h: h, isText: false, name: e.photoMap[it.photoID]?.name ?? "Foto") }
+                        ForEach(s.items) { it in Handle(e: e, id: it.id, rect: it.rect, h: h, isText: false, name: e.photoMap[it.photoID]?.name ?? tr("Foto")) }
                         ForEach(s.texts) { t in Handle(e: e, id: t.id, rect: t.rect, h: h, isText: true, name: t.text) }
                         ForEach(e.guides, id: \.self) { q in Rectangle().fill(Mira.red).frame(width: q.vertical ? 1 : w, height: q.vertical ? h : 1).offset(x: q.vertical ? q.at * h - 0.5 : 0, y: q.vertical ? 0 : q.at * h - 0.5).allowsHitTesting(false) }
                     }.frame(width: w, height: h).track(\.free)
-                } else { Text("Escolha uma lâmina para editar.").font(.ui(12)).foregroundStyle(Mira.mute) }
+                } else { Text(tr("Escolha uma lâmina para editar.")).font(.ui(12)).foregroundStyle(Mira.mute) }
                 if e.current != nil {
                     HStack(spacing: 6) {
-                        IconButton(icon: .back, name: "Lâmina anterior", key: "←", framed: false) { e.go(e.active - 1) }.disabled(e.active == 0)
-                        Text("Lâmina \(e.active + 1)").font(.mono(11)).foregroundStyle(Mira.dim).lineLimit(1).frame(width: 84)
-                        IconButton(icon: .right, name: "Próxima lâmina", key: "→", framed: false) { e.go(e.active + 1) }.disabled(e.active + 1 >= e.spreads.count)
+                        IconButton(icon: .back, name: tr("Lâmina anterior"), key: "←", framed: false) { e.go(e.active - 1) }.disabled(e.active == 0)
+                        Text(tr("Lâmina \(e.active + 1)")).font(.mono(11)).foregroundStyle(Mira.dim).lineLimit(1).frame(width: 84)
+                        IconButton(icon: .right, name: tr("Próxima lâmina"), key: "→", framed: false) { e.go(e.active + 1) }.disabled(e.active + 1 >= e.spreads.count)
                     }.frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
@@ -45,8 +45,8 @@ struct Handle: View {
             if on { ForEach(0..<8, id: \.self) { k in knob(k, r.size) } }
         }.frame(width: r.width, height: r.height)
             .rightMenu {
-                isText ? [PopItem("Apagar texto", icon: .trash, key: "Del") { e.removeText(id) }]
-                    : [PopItem("Trazer para a frente", icon: .front) { e.selection = [id]; e.arrange(front: true) }, PopItem("Enviar para trás", icon: .behind) { e.selection = [id]; e.arrange(front: false) }, PopItem("Tirar da lâmina", icon: .minusCircle, key: "Del", line: true) { e.remove([id]) }]
+                isText ? [PopItem(tr("Apagar texto"), icon: .trash, key: "Del") { e.removeText(id) }]
+                    : [PopItem(tr("Trazer para a frente"), icon: .front) { e.selection = [id]; e.arrange(front: true) }, PopItem(tr("Enviar para trás"), icon: .behind) { e.selection = [id]; e.arrange(front: false) }, PopItem(tr("Tirar da lâmina"), icon: .minusCircle, key: "Del", line: true) { e.remove([id]) }]
             }
             .offset(x: r.minX, y: r.minY)
             .onTapGesture { select(Mods.now.contains(.shift) || Mods.now.contains(.command)) }

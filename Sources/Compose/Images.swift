@@ -110,7 +110,7 @@ enum Files {
         var n = String(s.map { "/:\\?*\"<>|\n\r\t\0".contains($0) ? "-" : $0 }).trimmingCharacters(in: .whitespaces)
         while n.hasPrefix(".") { n.removeFirst() }
         while n.utf8.count > 180 { n.removeLast() }
-        n = n.trimmingCharacters(in: .whitespaces); return n.isEmpty ? "Projeto" : n
+        n = n.trimmingCharacters(in: .whitespaces); return n.isEmpty ? tr("Projeto") : n
     }
     static func make(_ u: URL) -> URL { try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
 }

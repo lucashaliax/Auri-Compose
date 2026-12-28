@@ -1,0 +1,36 @@
+AURI COMPOSE
+Para Mac com chip Apple, macOS 15 ou mais novo.
+
+NA PRIMEIRA VEZ QUE ABRIR
+O app não vem da App Store, então o Mac pede a sua autorização uma vez.
+
+1. Arraste o Auri Compose para a pasta Aplicativos.
+2. Abra o app. O Mac avisa que não conseguiu verificar se ele é seguro. Feche o aviso, sem mover para o Lixo.
+3. Abra Ajustes do Sistema > Privacidade e Segurança.
+4. Role até o fim da página. Ao lado do nome Auri Compose, clique em "Abrir Mesmo Assim".
+5. Confirme com a senha do Mac ou o Touch ID e clique em Abrir.
+
+ACESSO ÀS FOTOS
+Quando você abrir fotos de uma pasta ou de um HD externo, o Mac pergunta se o app pode acessar. Clique em Permitir.
+Se clicou em Não Permitir sem querer: Ajustes do Sistema > Privacidade e Segurança > Arquivos e Pastas > Auri Compose, e ligue a pasta.
+
+As fotos originais nunca são alteradas.
+
+
+AURI COMPOSE (ENGLISH)
+For Macs with Apple silicon, macOS 15 or later.
+
+THE FIRST TIME YOU OPEN IT
+The app does not come from the App Store, so the Mac asks for your permission once.
+
+1. Drag Auri Compose to the Applications folder.
+2. Open the app. The Mac says it could not verify that it is safe. Close the message, do not move it to the Trash.
+3. Open System Settings > Privacy & Security.
+4. Scroll to the bottom of the page. Next to the name Auri Compose, click "Open Anyway".
+5. Confirm with your Mac password or Touch ID and click Open.
+
+ACCESS TO THE PHOTOS
+When you open photos from a folder or an external drive, the Mac asks if the app may have access. Click Allow.
+If you clicked Don't Allow by mistake: System Settings > Privacy & Security > Files & Folders > Auri Compose, and turn the folder on.
+
+The original photos are never changed.

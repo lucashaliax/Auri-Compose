@@ -81,15 +81,15 @@ enum DropTarget: Equatable {
 
     var text: String? {
         guard on, let t = target else { return nil }
-        let n = photos.count, w = n == 1 ? "a foto" : "\(n) fotos"
+        let n = photos.count, w = n == 1 ? tr("a foto") : tr("\(n) fotos")
         return switch t {
-        case .slot: source == .album ? "Trocar as duas fotos de lugar" : "Trocar por esta foto"
-        case .spread(let i): "Juntar \(w) à lâmina \(i + 1)"
-        case .background(let i): "Usar como fundo da lâmina \(i + 1)"
-        case .newSpread(let i): "Criar a lâmina \(i + 1) com \(w)"
-        case .timeline(let i, _, _): source == .album ? "Mover para a lâmina \(i + 1)" : "Juntar \(w) à lâmina \(i + 1)"
-        case .out: "Tirar \(w) da lâmina"
-        case .free: "Colocar \(w) aqui"
+        case .slot: source == .album ? tr("Trocar as duas fotos de lugar") : tr("Trocar por esta foto")
+        case .spread(let i): tr("Juntar \(w) à lâmina \(i + 1)")
+        case .background(let i): tr("Usar como fundo da lâmina \(i + 1)")
+        case .newSpread(let i): tr("Criar a lâmina \(i + 1) com \(w)")
+        case .timeline(let i, _, _): source == .album ? tr("Mover para a lâmina \(i + 1)") : tr("Juntar \(w) à lâmina \(i + 1)")
+        case .out: tr("Tirar \(w) da lâmina")
+        case .free: tr("Colocar \(w) aqui")
         }
     }
 

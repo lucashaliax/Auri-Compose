@@ -146,27 +146,27 @@ struct FilterMenu: View {
         let stars = Dictionary(grouping: e.shots, by: \.stars).mapValues(\.count), tags = Dictionary(grouping: e.shots, by: { $0.label ?? "" }).mapValues(\.count), folders = Self.folders(e)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                title("Estrelas").padding(.top, -7)
+                title(tr("Estrelas")).padding(.top, -7)
                 HStack(spacing: 5) {
                     ForEach([5, 4, 3, 2, 1, 0], id: \.self) { n in
                         Button { flip(&e.starFilter, n) } label: { HStack(spacing: 3) { Text("\(n)").font(.mono(11)); Ico(.star, 12).foregroundStyle(n == 0 ? Mira.faint : Mira.t1) } }
-                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 46.5)).tip(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? "Sem estrelas" : n == 1 ? "1 estrela" : "\(n) estrelas").accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
+                            .buttonStyle(PlainButton(on: e.starFilter.contains(n), width: 46.5)).tip(count(stars[n] ?? 0)).accessibilityLabel(n == 0 ? tr("Sem estrelas") : n == 1 ? tr("1 estrela") : tr("\(n) estrelas")).accessibilityAddTraits(e.starFilter.contains(n) ? .isSelected : [])
                     }
                 }.padding(.horizontal, 7).frame(height: 30)
-                title("Etiquetas")
+                title(tr("Etiquetas"))
                 HStack(spacing: 6) {
-                    ForEach(Self.names + [""], id: \.self) { x in TagDot(color: x.isEmpty ? nil : Mira.label(x), on: e.labelFilter.contains(x)) { flip(&e.labelFilter, x) }.tip((x.isEmpty ? "Sem etiqueta" : x.capitalized) + " · " + count(tags[x] ?? 0)).accessibilityLabel(x.isEmpty ? "Sem etiqueta" : x.capitalized) }
+                    ForEach(Self.names + [""], id: \.self) { x in TagDot(color: x.isEmpty ? nil : Mira.label(x), on: e.labelFilter.contains(x)) { flip(&e.labelFilter, x) }.tip((x.isEmpty ? tr("Sem etiqueta") : tr(key: x.capitalized)) + " · " + count(tags[x] ?? 0)).accessibilityLabel(x.isEmpty ? tr("Sem etiqueta") : tr(key: x.capitalized)) }
                 }.padding(.horizontal, 3).frame(height: 25)
                 Rectangle().fill(Mira.line).frame(height: 1).padding(.horizontal, 7).padding(.top, 12)
-                title("Pastas")
-                if folders.isEmpty { Text("Importe fotos para filtrar por pasta.").font(.ui(12)).foregroundStyle(Mira.dim).padding(.horizontal, 8).frame(height: Pops.row) }
+                title(tr("Pastas"))
+                if folders.isEmpty { Text(tr("Importe fotos para filtrar por pasta.")).font(.ui(12)).foregroundStyle(Mira.dim).padding(.horizontal, 8).frame(height: Pops.row) }
                 ForEach(folders, id: \.0) { f in CheckLine(title: f.0, count: f.1, on: e.folderFilter.contains(f.0)) { flip(&e.folderFilter, f.0) } }
-                Button("Limpar filtros") { e.starFilter = []; e.labelFilter = []; e.folderFilter = [] }.buttonStyle(PlainButton(width: 304)).disabled(e.filterCount == 0).padding(.horizontal, 7).padding(.top, 12)
+                Button(tr("Limpar filtros")) { e.starFilter = []; e.labelFilter = []; e.folderFilter = [] }.buttonStyle(PlainButton(width: 304)).disabled(e.filterCount == 0).padding(.horizontal, 7).padding(.top, 12)
             }.padding(.horizontal, 7).padding(.vertical, 14)
         }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
     }
     private func title(_ t: String) -> some View { SectionLabel(t).padding(.horizontal, 7).padding(.top, 14).padding(.bottom, 7).frame(height: 33, alignment: .bottom) }
-    private func count(_ n: Int) -> String { n == 1 ? "1 foto" : "\(num(n)) fotos" }
+    private func count(_ n: Int) -> String { n == 1 ? tr("1 foto") : tr("\(num(n)) fotos") }
     private func flip<T: Hashable>(_ s: inout Set<T>, _ v: T) { if s.remove(v) == nil { s.insert(v) } }
 }
 

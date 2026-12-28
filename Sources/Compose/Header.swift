@@ -1,4 +1,5 @@
 import SwiftUI
+import ComposeCore
 import AppKit
 
 /// O cabeçalho da janela: 52 de altura, com os três botões do macOS no meio dele, como no Select.
@@ -68,7 +69,7 @@ struct DiskList: View {
                 HStack(spacing: 10) {
                     Text(d.name).font(.ui(11)).foregroundStyle(Mira.t2)
                     ZStack(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(Mira.line2); RoundedRectangle(cornerRadius: 1.5).fill(Mira.t1).frame(width: 60 * (1 - CGFloat(d.free) / CGFloat(max(1, d.total)))) }.frame(width: 60, height: 3)
-                    Text(ByteCountFormatter.string(fromByteCount: d.free, countStyle: .file) + " livres")
+                    Text(tr("\(d.free.formatted(.byteCount(style: .file).locale(Language.locale))) livres"))
                 }.accessibilityElement(children: .combine)
             }
         }.task(id: "\(disk.tick)|\(paths.count)") { let p = paths; list = await Task.detached(priority: .utility) { Self.read(p) }.value }
@@ -77,7 +78,7 @@ struct DiskList: View {
         var out: [Item] = []
         for p in paths + [NSHomeDirectory()] {
             guard let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.volumeURLKey, .volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey]), let u = v.volume, let t = v.volumeTotalCapacity, let f = v.volumeAvailableCapacity, !out.contains(where: { $0.id == u.path }) else { continue }
-            out.append(Item(id: u.path, name: v.volumeName ?? "Disco", free: Int64(f), total: Int64(t)))
+            out.append(Item(id: u.path, name: v.volumeName ?? tr("Disco"), free: Int64(f), total: Int64(t)))
         }
         return Array(out.prefix(4))
     }

@@ -1,49 +1,50 @@
 import SwiftUI
+import ComposeCore
 import AppKit
 
 // Linguagem visual "Mira", a mesma do Select.
 
-enum Theme: String, CaseIterable { case preto, grafite, claro, sistema
-    var title: String { switch self { case .preto: "Preto"; case .grafite: "Grafite"; case .claro: "Claro"; case .sistema: "Sistema" } }
+enum Theme: String, CaseIterable { case sistema, grafite, claro
+    var title: String { switch self { case .grafite: tr("Grafite"); case .claro: tr("Claro"); case .sistema: tr("Sistema") } }
 }
 
 @Observable final class ThemeStore {
     static let shared = ThemeStore()
-    var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "tema") ?? "") ?? .preto {
+    var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "tema") ?? "") ?? .sistema {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "tema") }
     }
     private var dark = ThemeStore.systemDark
     private static var systemDark: Bool { UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" }
-    /// O tema que vai para a tela. Em "Sistema", preto ou claro, conforme o macOS.
-    var look: Theme { theme == .sistema ? dark ? .preto : .claro : theme }
+    /// O tema que vai para a tela. Em "Sistema", grafite ou claro, conforme o macOS.
+    var look: Theme { theme == .sistema ? dark ? .grafite : .claro : theme }
     private init() {
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in self?.dark = Self.systemDark }
     }
 }
 
 enum Mira {
-    private static func t(_ b: Int, _ g: Int, _ l: Int) -> Color {
-        switch ThemeStore.shared.look { case .grafite: Color(hex: g); case .claro: Color(hex: l); default: Color(hex: b) }
+    private static func t(_ g: Int, _ l: Int) -> Color {
+        Color(hex: ThemeStore.shared.look == .claro ? l : g)
     }
-    static var bg: Color { t(0x0E0E0D, 0x2A2A28, 0xE1E2E3) }
-    static var panel: Color { t(0x141413, 0x31312E, 0xD5D6D8) }
-    static var rail: Color { t(0x121211, 0x2E2E2B, 0xDBDCDE) }
-    static var raised: Color { t(0x1C1C1A, 0x3A3A37, 0xEAEBEC) }
-    static var raised2: Color { t(0x252523, 0x44443F, 0xF1F2F3) }
-    static var lcd: Color { t(0x0A0A09, 0x20201E, 0xECEDEE) }
-    static var line: Color { t(0x242422, 0x3E3E3A, 0xC3C5C8) }
-    static var line2: Color { t(0x33322F, 0x52524C, 0xA4A7AB) }
-    static var t1: Color { t(0xECE9E2, 0xEFECE5, 0x1B1C1D) }
-    static var t2: Color { t(0xC9C5BC, 0xD4D0C7, 0x36383A) }
-    static var mute: Color { t(0xA9A59C, 0xBAB6AD, 0x55585B) }
-    static var dim: Color { t(0x8D8980, 0xA9A59C, 0x6B6E72) }
-    static var faint: Color { t(0x4A4945, 0x5E5D57, 0x9DA0A4) }
-    static var ink: Color { t(0x121211, 0x1E1E1C, 0xF3F4F5) }
-    static var pbg: Color { t(0x1A1A18, 0x353532, 0xCED0D2) }
-    static var segTrack: Color { t(0x0A0A09, 0x20201E, 0xC9CBCE) }
-    static var segOn: Color { t(0x252523, 0x44443F, 0xFAFAFB) }
-    static var red: Color { t(0xE0352B, 0xE8483D, 0xC8302A) }
-    static var veil: Color { switch ThemeStore.shared.look { case .claro: Color(hex: 0x46494D).opacity(0.5); case .grafite: .black.opacity(0.6); default: .black.opacity(0.66) } }
+    static var bg: Color { t(0x2A2A28, 0xE1E2E3) }
+    static var panel: Color { t(0x31312E, 0xD5D6D8) }
+    static var rail: Color { t(0x2E2E2B, 0xDBDCDE) }
+    static var raised: Color { t(0x3A3A37, 0xEAEBEC) }
+    static var raised2: Color { t(0x44443F, 0xF1F2F3) }
+    static var lcd: Color { t(0x20201E, 0xECEDEE) }
+    static var line: Color { t(0x3E3E3A, 0xC3C5C8) }
+    static var line2: Color { t(0x52524C, 0xA4A7AB) }
+    static var t1: Color { t(0xEFECE5, 0x1B1C1D) }
+    static var t2: Color { t(0xD4D0C7, 0x36383A) }
+    static var mute: Color { t(0xBAB6AD, 0x55585B) }
+    static var dim: Color { t(0xA9A59C, 0x6B6E72) }
+    static var faint: Color { t(0x5E5D57, 0x9DA0A4) }
+    static var ink: Color { t(0x1E1E1C, 0xF3F4F5) }
+    static var pbg: Color { t(0x353532, 0xCED0D2) }
+    static var segTrack: Color { t(0x20201E, 0xC9CBCE) }
+    static var segOn: Color { t(0x44443F, 0xFAFAFB) }
+    static var red: Color { t(0xE8483D, 0xC8302A) }
+    static var veil: Color { switch ThemeStore.shared.look { case .claro: Color(hex: 0x46494D).opacity(0.5); default: .black.opacity(0.6) } }
     static var isLight: Bool { ThemeStore.shared.look == .claro }
     static var menuShade: Color { isLight ? Color(hex: 0x141618).opacity(0.2) : .black.opacity(0.45) }
     static var dialogShade: Color { isLight ? Color(hex: 0x141618).opacity(0.28) : .black.opacity(0.7) }
@@ -88,8 +89,8 @@ enum Motion {
 
 /// "1 foto", "2.300 fotos".
 func count(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(num(n)) \(many)" }
-func num(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "pt_BR"))) }
-func dec(_ v: Double, _ d: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...d)).locale(Locale(identifier: "pt_BR"))) }
+func num(_ n: Int) -> String { n.formatted(.number.locale(Language.locale)) }
+func dec(_ v: Double, _ d: Int = 1) -> String { v.formatted(.number.precision(.fractionLength(0...d)).locale(Language.locale)) }
 
 // MARK: Componentes
 
@@ -235,7 +236,7 @@ struct NumField: View {
     @State private var s = ""
     @FocusState private var focus: Bool
     private func commit() { if let v = Double(s.replacingOccurrences(of: ",", with: ".")), v.isFinite, abs(v) < 1e6 { if abs(v - value) > 1e-6 { set(v) } }; s = show }
-    private var show: String { value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "pt_BR"))) }
+    private var show: String { value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Language.locale)) }
     var body: some View {
         HStack(spacing: 4) {
             TextField("", text: $s).textFieldStyle(.plain).font(.mono(11)).foregroundStyle(Mira.t1).focused($focus).onSubmit(commit).accessibilityLabel(name)
@@ -318,7 +319,7 @@ struct DialogFrame<C: View, F: View>: View {
     @ViewBuilder var footer: F
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) { Text(title).font(.ui(14, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).accessibilityAddTraits(.isHeader); Spacer(); IconButton(icon: .cross, name: "Fechar", key: "Esc", framed: false, action: close) }
+            HStack(spacing: 10) { Text(title).font(.ui(14, .semibold)).foregroundStyle(Mira.t1).lineLimit(1).accessibilityAddTraits(.isHeader); Spacer(); IconButton(icon: .cross, name: tr("Fechar"), key: "Esc", framed: false, action: close) }
                 .padding(.leading, 20).padding(.trailing, 10).frame(height: 46).background(Mira.panel).overlay(alignment: .bottom) { Knurl() }
             content
             Rectangle().fill(Mira.line).frame(height: 1)
