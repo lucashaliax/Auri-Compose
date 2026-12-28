@@ -6,7 +6,7 @@ A=".build-teste/Compose Teste.app"
 # Sem compilar, o app de teste fica como está: várias provas podem rodar ao mesmo tempo.
 if [ -z "$COMPOSE_SEM_COMPILAR" ]; then
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
-cp .build-teste/release/Compose "$A/Contents/MacOS/Auri Compose"; sed 's/com.lucashenrique.lamina/com.lucashenrique.lamina.teste/; s/auricompose.projeto/auricompose.teste/; s/<string>acp</<string>acpteste</; s/<string>lamina</<string>laminateste</' Info.plist > "$A/Contents/Info.plist"; cp -R Recursos/. "$A/Contents/Resources/"; codesign --force --sign - "$A" 2>/dev/null
+cp .build-teste/release/Compose "$A/Contents/MacOS/Auri Compose"; strip -S -x "$A/Contents/MacOS/Auri Compose" 2>/dev/null; sed 's/com.lucashenrique.lamina/com.lucashenrique.lamina.teste/; s/auricompose.projeto/auricompose.teste/; s/<string>acp</<string>acpteste</; s/<string>lamina</<string>laminateste</' Info.plist > "$A/Contents/Info.plist"; cp -R Recursos/. "$A/Contents/Resources/"; codesign --force --sign - "$A" 2>/dev/null
 fi
 [ -n "$COMPOSE_SO_COMPILAR" ] && exit 0
 rm -rf "$R"; mkdir -p "$R"

@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")"; APP="Auri Compose.app"; OUT="${1:?diga a pasta de saída}"; V="Auri Compose"; M="/Volumes/$V"
 codesign --verify --deep --strict "$APP"
 [ -e "$M" ] && { echo "Já existe um disco \"$V\" aberto. Ejete e tente de novo."; exit 1; }
-T=$(mktemp -d); trap 'hdiutil detach -quiet "$M" 2>/dev/null || true; rm -rf "$T"' EXIT
+# O Finder guarda no DMG o caminho desta pasta: por isso um nome neutro, fora das pastas da pessoa.
+T=$(mktemp -d /tmp/auricompose.XXXX); trap 'hdiutil detach -quiet "$M" 2>/dev/null || true; rm -rf "$T"' EXIT
 swiftc -O extras/dmg/fundo.swift -o "$T/fundo"; clang -w -framework Foundation -framework CoreServices extras/dmg/apelido.m -o "$T/apelido"
 hdiutil create -quiet -size 60m -fs HFS+ -volname "$V" "$T/rw.dmg"
 hdiutil attach -quiet -nobrowse -noautoopen "$T/rw.dmg"

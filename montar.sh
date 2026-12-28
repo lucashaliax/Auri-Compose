@@ -9,6 +9,8 @@ APP="Auri Compose.app"
 rm -rf "Auri Compose.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fontes"
 cp "$BIN" "$APP/Contents/MacOS/Auri Compose"
+# Tira do programa os caminhos deste Mac, que só servem para depurar.
+strip -S -x "$APP/Contents/MacOS/Auri Compose" 2>/dev/null
 cp Info.plist "$APP/Contents/Info.plist"
 cp -R Recursos/. "$APP/Contents/Resources/" 2>/dev/null || true
 # A mesma assinatura local do Select. É por ela que o app reconhece as próprias atualizações.

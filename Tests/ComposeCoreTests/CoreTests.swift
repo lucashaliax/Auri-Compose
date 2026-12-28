@@ -58,7 +58,7 @@ func layoutsCabemENaoSeCobrem(_ s: String) {
     }
 }
 
-/// Arranjos vistos na tela do SmartAlbums, medidos em alturas de lâmina: x, y, largura, altura.
+/// Arranjos comuns em álbuns de casamento, medidos em alturas de lâmina: x, y, largura, altura.
 @Test func arranjosConhecidos() {
     typealias R = [(CGFloat, CGFloat, CGFloat, CGFloat)]
     let m: CGFloat = 0.0675, q: CGFloat = 0.8650, g = LayoutEngine(spec: album).gap, h = (q - g) / 2, t = (q - 2 * g) / 3
