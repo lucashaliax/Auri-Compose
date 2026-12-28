@@ -3,13 +3,13 @@ import ComposeCore
 
 /// Procura versões novas, publicadas no GitHub: sozinho, enquanto o app está aberto, ou quando a pessoa pede. Instalar é sempre um clique dela.
 /// É a única coisa que o app faz na internet, e dá para desligar em Preferências.
-/// Fala direto com a página pública do projeto, sem conta nem senha, e não manda nada sobre a pessoa nem sobre os álbuns.
+/// Quem conversa com o GitHub é o `curl` do macOS, como no Select: sem conta, senha nem chave. Só lê a página pública das versões, e nada da pessoa nem dos álbuns é enviado.
 @MainActor @Observable final class Updates {
     static let shared = Updates()
     enum State: Equatable { case idle, checking, latest, found(String), installing(String), failed(String) }
     private(set) var state = State.idle
     nonisolated static let page = URL(string: "https://github.com/lucashaliax/Auri-Compose/releases")!
-    private nonisolated static let file = "AuriCompose.zip"
+    private nonisolated static let file = "AuriCompose.zip", curl = "/usr/bin/curl"
     private static func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
     static var version: String { info("CFBundleShortVersionString") }
     static var build: String { info("CFBundleVersion") }
@@ -30,7 +30,7 @@ import ComposeCore
         guard Files.test == nil || Self.trying, Prefs.shared.autoUpdate, !working, Date().timeIntervalSince(looked) > s else { return }
         looked = Date()
         Task {
-            guard let v = await Self.newest(), !working, Self.newer(v, than: Self.version) else { return }
+            guard let v = await Task.detached(operation: { Self.newest() }).value, !working, Self.newer(v, than: Self.version) else { return }
             found(v)
         }
     }
@@ -40,9 +40,9 @@ import ComposeCore
         if m.editor == nil, m.dialog == nil, m.tour == nil, !m.welcome, !m.splash, UserDefaults.standard.string(forKey: "avisada") != v { UserDefaults.standard.set(v, forKey: "avisada"); announce = true }
     }
     /// O endereço "última versão" leva ao da versão mais nova, que termina com o número dela.
-    nonisolated static func newest(_ page: URL = page) async -> String? {
-        var q = URLRequest(url: page.appending(path: "latest"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20); q.httpMethod = "HEAD"
-        guard let (_, a) = try? await URLSession(configuration: .ephemeral).data(for: q), let h = a as? HTTPURLResponse, h.statusCode == 200, let u = h.url, u.scheme == "https", u.host() == page.host(), u.deletingLastPathComponent().lastPathComponent == "tag" else { return nil }
+    nonisolated static func newest(_ page: URL = page) -> String? {
+        guard let t = try? run(curl, ["-fsSLI", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20", "-o", "/dev/null", "-w", "%{url_effective}", page.appending(path: "latest").absoluteString], limit: 25),
+              let u = URL(string: t), u.host() == page.host(), u.deletingLastPathComponent().lastPathComponent == "tag" else { return nil }
         return number(u.lastPathComponent)
     }
     /// "v1.2" vira "1.2". Só números e pontos: o texto entra no endereço do download.
@@ -64,7 +64,7 @@ import ComposeCore
         guard !working else { return }
         state = .checking
         Task {
-            guard let v = await Self.newest() else { state = .failed(tr("Não consegui falar com o GitHub. Confira a internet e tente de novo.")); return }
+            guard let v = await Task.detached(operation: { Self.newest() }).value else { state = .failed(tr("Não consegui falar com o GitHub. Confira a internet e tente de novo.")); return }
             state = Self.newer(v, than: Self.version) ? .found(v) : .latest
         }
     }
@@ -79,7 +79,7 @@ import ComposeCore
         let here = Bundle.main.bundleURL
         Task {
             do {
-                let new = try await Task.detached { try await Self.fetch(version, for: here) }.value
+                let new = try await Task.detached { try Self.fetch(version, for: here) }.value
                 defer { try? FileManager.default.removeItem(at: new.deletingLastPathComponent()) }
                 guard AppModel.shared.editor?.task == nil else { if case .preferencias = AppModel.shared.dialog { state = .failed(busy) } else { state = .found(version); AppModel.shared.problem = busy }; return }
                 AppModel.shared.editor?.saveNow()
@@ -102,13 +102,12 @@ import ComposeCore
     }
     struct Problem: Error { let text: String }
 
-    nonisolated static func fetch(_ version: String, for here: URL) async throws -> URL {
+    nonisolated static func fetch(_ version: String, for here: URL) throws -> URL {
         // No mesmo disco do app, para a troca ser uma só.
         let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: here, create: true)
         do {
             let from = page.appending(path: "download/v\(version)/\(file)"), zip = folder.appending(path: file)
-            guard let (got, a) = try? await URLSession(configuration: .ephemeral).download(from: from), (a as? HTTPURLResponse)?.statusCode == 200 else { throw Problem(text: tr("O download não terminou. Tente de novo.")) }
-            try FileManager.default.moveItem(at: got, to: zip)
+            do { try run(curl, ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", zip.path, from.absoluteString], limit: 900) } catch { throw Problem(text: tr("O download não terminou. Tente de novo.")) }
             do { try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path], limit: 120) } catch { throw Problem(text: tr("O download não terminou. Tente de novo.")) }
             guard let new = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" }) else { throw Problem(text: tr("O download não terminou. Tente de novo.")) }
             guard trusted(new), Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version else { throw Problem(text: tr("A versão baixada não tem a assinatura do Auri Compose. Nada foi mudado.")) }
@@ -123,12 +122,13 @@ import ComposeCore
               SecStaticCodeCreateWithPath(app as CFURL, [], &new) == errSecSuccess, let new else { return false }
         return SecStaticCodeCheckValidity(new, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures), rule) == errSecSuccess
     }
-    private nonisolated static func run(_ tool: String, _ arguments: [String], limit: Double) throws {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: tool); p.arguments = arguments; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+    @discardableResult private nonisolated static func run(_ tool: String, _ arguments: [String], limit: Double) throws -> String {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: tool); p.arguments = arguments; p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
         try p.run()
         let stop = DispatchWorkItem { p.terminate() }; DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: stop)
-        p.waitUntilExit(); stop.cancel()
+        let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); stop.cancel()
         guard p.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
+        return String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
