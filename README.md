@@ -33,12 +33,12 @@ Os passos 3 e 4 são só na primeira vez.
 
 ## Atualizar
 
-O app procura versões novas enquanto está aberto e avisa quando sai uma. Um clique em **Atualizar** baixa, troca e abre de novo. Para isso, o Mac precisa estar conectado ao GitHub pelo programa [`gh`](https://cli.github.com), porque este repositório é privado. Sem ele, baixe por aqui.
+O app procura versões novas enquanto está aberto e avisa quando sai uma. Um clique em **Atualizar** baixa, troca e abre de novo. Para isso, o Mac precisa estar conectado ao GitHub pelo programa [`gh`](https://cli.github.com). Sem ele, baixe por aqui.
 
 ## Baixar
 
 Para Mac com chip Apple, macOS 15 ou mais novo.
 
-### [⬇ Baixar o zip da última versão](https://github.com/lucashaliax/auri-compose/releases/latest/download/AuriCompose.zip)
+### [⬇ Baixar o zip da última versão](https://github.com/lucashaliax/Auri-Compose/releases/latest/download/AuriCompose.zip)
 
-[Baixar o DMG](https://github.com/lucashaliax/auri-compose/releases/latest/download/AuriCompose.dmg) · [Todas as versões](https://github.com/lucashaliax/auri-compose/releases) · [Para quem mexe no código](docs/desenvolvimento.md)
+[Baixar o DMG](https://github.com/lucashaliax/Auri-Compose/releases/latest/download/AuriCompose.dmg) · [Todas as versões](https://github.com/lucashaliax/Auri-Compose/releases) · [Para quem mexe no código](docs/desenvolvimento.md)

@@ -3,13 +3,13 @@ import ComposeCore
 
 /// Procura versões novas, publicadas no GitHub: sozinho, enquanto o app está aberto, ou quando a pessoa pede. Instalar é sempre um clique dela.
 /// É a única coisa que o app faz na internet, e dá para desligar em Preferências.
-/// O repositório é privado. Quem conversa com o GitHub é o programa `gh`, já conectado à conta; o app não guarda senha nem chave.
+/// Quem conversa com o GitHub é o programa `gh`, já conectado à conta; o app não guarda senha nem chave.
 @MainActor @Observable final class Updates {
     static let shared = Updates()
     enum State: Equatable { case idle, checking, latest, found(String), installing(String), failed(String) }
     private(set) var state = State.idle
-    static let page = URL(string: "https://github.com/lucashaliax/auri-compose/releases")!
-    private nonisolated static let repo = "lucashaliax/auri-compose", file = "AuriCompose.zip"
+    static let page = URL(string: "https://github.com/lucashaliax/Auri-Compose/releases")!
+    private nonisolated static let repo = "lucashaliax/Auri-Compose", file = "AuriCompose.zip"
     private static func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
     static var version: String { info("CFBundleShortVersionString") }
     static var build: String { info("CFBundleVersion") }

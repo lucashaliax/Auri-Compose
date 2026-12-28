@@ -2,7 +2,7 @@
 # Publica uma versão no GitHub: sempre com o DMG para instalar e o zip que o app usa para se atualizar.
 # O número vem do Info.plist. Uso: ./publicar.sh notas.txt
 set -e
-cd "$(dirname "$0")"; N="${1:?diga o arquivo com as notas da versão}"; R=lucashaliax/auri-compose
+cd "$(dirname "$0")"; N="${1:?diga o arquivo com as notas da versão}"; R=lucashaliax/Auri-Compose
 V=$(plutil -extract CFBundleShortVersionString raw Info.plist)
 [ -z "$(git status --porcelain)" ] || { echo "Há mudanças sem commit."; exit 1; }
 git fetch -q; [ "$(git rev-parse HEAD)" = "$(git rev-parse @{u})" ] || { echo "Falta o push."; exit 1; }
